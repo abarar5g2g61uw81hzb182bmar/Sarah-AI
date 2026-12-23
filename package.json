@@ -1,0 +1,21 @@
+{
+  "name": "sarah-ai",
+  "version": "0.1.0",
+  "description": "Sarah AI - Personal Claude-powered coding agent (CLI)",
+  "main": "src/index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "keywords": ["claude", "ai", "agent", "cli", "github"],
+  "author": "Constant Abrar",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "@octokit/rest": "^21.0.0",
+    "chalk": "^5.4.1",
+    "dotenv": "^16.4.7",
+    "ora": "^8.1.1"
+  }
+}
