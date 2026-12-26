@@ -36,16 +36,16 @@ export default function SignupPage() {
     }
 
     if (data.user) {
-      // Create profile with under_review status
+      // Create profile (simple version - no approval needed)
       await supabase.from("profiles").upsert({
         id: data.user.id,
         email: data.user.email,
         full_name: fullName,
-        status: "under_review",
+        status: "approved",
         role: "user",
       });
 
-      router.push("/under-review");
+      router.push("/chat");
     }
 
     setLoading(false);

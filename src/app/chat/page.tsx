@@ -21,19 +21,7 @@ export default function ChatPage() {
         router.push("/login");
         return;
       }
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("status, role, full_name")
-        .eq("id", user.id)
-        .single();
-
-      if (!profile || profile.status !== "approved") {
-        router.push("/under-review");
-        return;
-      }
-
-      setUser({ ...user, ...profile });
+      setUser(user);
     }
     init();
   }, [router, supabase]);
@@ -50,17 +38,17 @@ export default function ChatPage() {
     setMessages((prev) => [...prev, { role: "user", content: userMessage }]);
     setLoading(true);
 
-    // Temporary placeholder reply (Claude integration next)
+    // Placeholder - Claude integration next
     setTimeout(() => {
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Sarah AI is almost ready. Claude integration + full features are coming in the next update.",
+          content: "Sarah AI is ready for the next update. Claude integration coming soon.",
         },
       ]);
       setLoading(false);
-    }, 1000);
+    }, 800);
   }
 
   if (!user) {
@@ -73,13 +61,11 @@ export default function ChatPage() {
 
   return (
     <main className="min-h-screen flex flex-col">
-      {/* Header */}
       <header className="flex items-center justify-between px-6 py-4">
         <h1 className="text-xl font-semibold text-gray-900">Sarah AI</h1>
-        <div className="text-sm text-gray-500">{user.full_name || user.email}</div>
+        <div className="text-sm text-gray-500">{user.email}</div>
       </header>
 
-      {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 pb-32">
         <div className="max-w-2xl mx-auto space-y-6 pt-8">
           {messages.length === 0 && (
@@ -107,9 +93,7 @@ export default function ChatPage() {
 
           {loading && (
             <div className="flex justify-start">
-              <div className="glass px-5 py-3 rounded-3xl text-gray-500">
-                Thinking...
-              </div>
+              <div className="glass px-5 py-3 rounded-3xl text-gray-500">Thinking...</div>
             </div>
           )}
 
@@ -117,7 +101,7 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* Floating Input - Glassmorphism style from your design */}
+      {/* Floating Glass Input */}
       <div className="fixed bottom-0 left-0 right-0 pb-8 px-4">
         <div className="max-w-2xl mx-auto">
           <div className="glass-strong rounded-[28px] px-4 py-3 flex items-center gap-3 shadow-glass-lg">
