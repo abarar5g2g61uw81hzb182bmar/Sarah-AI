@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chat - Sarah AI</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="chat-page">
+    <div class="chat-header">
+      <h1>Sarah AI</h1>
+      <div class="user-email" id="userEmail"></div>
+    </div>
+
+    <div class="messages" id="messages">
+      <div class="messages-inner" id="messagesInner">
+        <div class="empty-state" id="emptyState">Ask me anything...</div>
+      </div>
+    </div>
+
+    <div class="input-bar-wrap">
+      <div class="input-bar glass-strong">
+        <button class="icon" title="Attach">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button class="icon" title="Web">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </button>
+
+        <input type="text" id="input" placeholder="Ask me anything..." autocomplete="off" />
+
+        <button class="icon" title="Voice">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg>
+        </button>
+
+        <button class="send" id="sendBtn" disabled>
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const messagesInner = document.getElementById('messagesInner');
+    const emptyState = document.getElementById('emptyState');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('sendBtn');
+    const userEmail = document.getElementById('userEmail');
+
+    let history = [];
+
+    // Check auth
+    fetch('/api/me', { credentials: 'include' })
+      .then(r => {
+        if (!r.ok) window.location.href = '/login';
+        return r.json();
+      })
+      .then(data => {
+        userEmail.textContent = data.user.email;
+      })
+      .catch(() => window.location.href = '/login');
+
+    input.addEventListener('input', () => {
+      sendBtn.disabled = !input.value.trim();
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !sendBtn.disabled) sendMessage();
+    });
+
+    sendBtn.addEventListener('click', sendMessage);
+
+    function addMessage(role, content) {
+      emptyState.style.display = 'none';
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      div.textContent = content;
+      messagesInner.appendChild(div);
+      messagesInner.parentElement.scrollTop = messagesInner.parentElement.scrollHeight;
+    }
+
+    async function sendMessage() {
+      const text = input.value.trim();
+      if (!text) return;
+
+      input.value = '';
+      sendBtn.disabled = true;
+
+      addMessage('user', text);
+      history.push({ role: 'user', content: text });
+
+      const loadingDiv = document.createElement('div');
+      loadingDiv.className = 'msg loading';
+      loadingDiv.textContent = 'Thinking...';
+      messagesInner.appendChild(loadingDiv);
+
+      try {
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ message: text, history })
+        });
+
+        const data = await res.json();
+        loadingDiv.remove();
+
+        if (!res.ok) {
+          addMessage('assistant', 'Error: ' + (data.error || 'Something went wrong'));
+          return;
+        }
+
+        addMessage('assistant', data.reply);
+        history.push({ role: 'assistant', content: data.reply });
+      } catch (err) {
+        loadingDiv.remove();
+        addMessage('assistant', 'Network error. Please try again.');
+      }
+    }
+  </script>
+</body>
+</html>

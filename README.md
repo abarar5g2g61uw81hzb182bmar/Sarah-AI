@@ -1,26 +1,17 @@
-# Sarah AI
+# Sarah AI (Node.js + Express)
 
-Personal AI Coding Agent with modern glassmorphism Web UI.
+Simple personal AI chatbot with glassmorphism UI.
+
+## Quick Start
+
+1. Copy `.env.example` to `.env` and fill keys
+2. `npm install`
+3. `npm start`
+4. Open http://localhost:3000
 
 ## Features
 
-- Claude-powered chat (Haiku / Sonnet / Opus / Fable)
-- Glassmorphism UI
-- Supabase Auth (Email + Google)
-- Admin approval system (Under Review → Approved)
-- Conversation history
-- GitHub tools (coming soon)
-
-## Setup
-
-1. Clone the repo
-2. Copy `.env.example` to `.env.local` and fill values
-3. `npm install`
-4. `npm run dev`
-
-## Tech Stack
-
-- Next.js 15
-- Supabase
-- Tailwind CSS + Framer Motion
-- Anthropic Claude
+- Email login / signup (Supabase)
+- Glassmorphism chat UI
+- Claude AI replies
+- Conversation memory (basic)

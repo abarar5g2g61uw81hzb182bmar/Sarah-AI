@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign up - Sarah AI</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="card glass-strong">
+      <h1>Create account</h1>
+      <p class="subtitle">Join Sarah AI</p>
+
+      <div id="error" class="error" style="display:none"></div>
+
+      <form id="signupForm">
+        <label>Full Name</label>
+        <input type="text" id="fullName" required placeholder="Your name" />
+
+        <label>Email</label>
+        <input type="email" id="email" required placeholder="you@example.com" />
+
+        <label>Password</label>
+        <input type="password" id="password" required minlength="6" placeholder="••••••••" />
+
+        <button type="submit" class="primary" id="btn">Sign up</button>
+      </form>
+
+      <p class="link-text">
+        Already have an account? <a href="/login">Login</a>
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('signupForm');
+    const errorEl = document.getElementById('error');
+    const btn = document.getElementById('btn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+
+      try {
+        const res = await fetch('/api/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            fullName: document.getElementById('fullName').value,
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value
+          })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorEl.textContent = data.error || 'Signup failed';
+          errorEl.style.display = 'block';
+          btn.disabled = false;
+          btn.textContent = 'Sign up';
+          return;
+        }
+
+        window.location.href = '/chat';
+      } catch (err) {
+        errorEl.textContent = 'Network error';
+        errorEl.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Sign up';
+      }
+    });
+  </script>
+</body>
+</html>
