@@ -1,51 +1,26 @@
 # Sarah AI
 
-Personal Claude-powered coding agent (Terminal / CLI).
+Personal AI Coding Agent with modern glassmorphism Web UI.
 
-Built for Constant Abrar / Constant Abrar Co.
+## Features
 
-## Features (v0.1)
+- Claude-powered chat (Haiku / Sonnet / Opus / Fable)
+- Glassmorphism UI
+- Supabase Auth (Email + Google)
+- Admin approval system (Under Review → Approved)
+- Conversation history
+- GitHub tools (coming soon)
 
-- Interactive terminal chat
-- Model selection (Haiku / Sonnet / Opus / Fable)
-- Conversation memory
-- GitHub tools (coming next): read/write files, commit, PR
-
-## Quick Start
+## Setup
 
 1. Clone the repo
-```bash
-git clone https://github.com/abarar5g2g61uw81hzb182bmar/Sarah-AI.git
-cd Sarah-AI
-```
+2. Copy `.env.example` to `.env.local` and fill values
+3. `npm install`
+4. `npm run dev`
 
-2. Install dependencies
-```bash
-npm install
-```
+## Tech Stack
 
-3. Setup environment
-```bash
-cp .env.example .env
-```
-Open `.env` and add your `ANTHROPIC_API_KEY`.
-
-4. Run
-```bash
-npm start
-```
-
-## Commands inside Sarah
-
-- `/model` - Change model
-- `/clear` - Clear conversation memory
-- `/help` - Show help
-- `/exit` - Quit
-
-## Roadmap
-
-- [x] Basic CLI + model selection
-- [ ] GitHub tools (read, write, commit, PR)
-- [ ] Local file system tools
-- [ ] Project generation (websites, apps)
-- [ ] Better memory + long context
+- Next.js 15
+- Supabase
+- Tailwind CSS + Framer Motion
+- Anthropic Claude
