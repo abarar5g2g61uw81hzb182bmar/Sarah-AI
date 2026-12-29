@@ -18,7 +18,7 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB safer for free tier
+  limits: { fileSize: 25 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
     if (allowed.includes(file.mimetype)) cb(null, true);
@@ -48,7 +48,6 @@ app.use(session({
 }));
 
 const CREDIT_UNITS = 100;
-const userFiles = new Map();
 
 // ========== AUTH ==========
 app.post('/api/signup', async (req, res) => {
@@ -100,7 +99,6 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  if (req.session.user) userFiles.delete(req.session.user.id);
   req.session.destroy();
   res.json({ success: true });
 });
@@ -124,52 +122,83 @@ app.get('/api/me', async (req, res) => {
   });
 });
 
-// ========== FILE UPLOAD ==========
+// ========== BRAIN / FILES ==========
 app.post('/api/upload', upload.single('file'), async (req, res) => {
   try {
     if (!req.session.user) return res.status(401).json({ error: 'Please login' });
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
     const userId = req.session.user.id;
-    let fileData = {
-      name: req.file.originalname,
-      mimetype: req.file.mimetype,
-      size: req.file.size
-    };
+    let extracted = '';
+    let fileType = 'other';
 
     if (req.file.mimetype === 'application/pdf') {
       try {
         const pdfData = await pdfParse(req.file.buffer);
-        fileData.text = (pdfData.text || '').slice(0, 20000);
-        fileData.type = 'pdf';
-      } catch (pdfErr) {
-        console.error('PDF parse error:', pdfErr);
-        return res.status(400).json({ error: 'Could not read this PDF. Try a smaller or text-based PDF.' });
+        extracted = (pdfData.text || '').slice(0, 30000);
+        fileType = 'pdf';
+      } catch (e) {
+        return res.status(400).json({ error: 'Could not read this PDF. Try a smaller or text-based file.' });
       }
-    } else {
-      fileData.base64 = req.file.buffer.toString('base64');
-      fileData.type = 'image';
+    } else if (req.file.mimetype.startsWith('image/')) {
+      fileType = 'image';
+      extracted = '[Image uploaded: ' + req.file.originalname + ']';
     }
 
-    userFiles.set(userId, fileData);
+    const { error } = await supabaseAdmin.from('brain_files').insert({
+      user_id: userId,
+      filename: req.file.originalname,
+      mimetype: req.file.mimetype,
+      size: req.file.size,
+      extracted_text: extracted,
+      file_type: fileType
+    });
+
+    if (error) throw error;
 
     res.json({
       success: true,
       file: {
-        name: fileData.name,
-        type: fileData.type,
-        size: (fileData.size / (1024 * 1024)).toFixed(1) + ' MB'
+        name: req.file.originalname,
+        type: fileType,
+        size: (req.file.size / (1024 * 1024)).toFixed(1) + ' MB'
       }
     });
   } catch (err) {
     console.error('Upload error:', err);
-    res.status(500).json({ error: err.message || 'Upload failed. Try a smaller file.' });
+    res.status(500).json({ error: err.message || 'Upload failed' });
   }
 });
 
-app.delete('/api/upload', (req, res) => {
-  if (req.session.user) userFiles.delete(req.session.user.id);
-  res.json({ success: true });
+app.get('/api/brain', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { data, error } = await supabaseAdmin
+    .from('brain_files')
+    .select('id, filename, file_type, size, created_at')
+    .eq('user_id', req.session.user.id)
+    .order('created_at', { ascending: false });
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ files: data || [] });
+});
+
+// ========== CHAT HISTORY ==========
+app.get('/api/chats', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { data, error } = await supabaseAdmin
+    .from('chats')
+    .select('id, title, updated_at')
+    .eq('user_id', req.session.user.id)
+    .order('updated_at', { ascending: false });
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ chats: data || [] });
+});
+
+app.get('/api/chats/:id', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { data: chat } = await supabaseAdmin.from('chats').select('*').eq('id', req.params.id).eq('user_id', req.session.user.id).single();
+  if (!chat) return res.status(404).json({ error: 'Chat not found' });
+  const { data: msgs } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.params.id).order('created_at');
+  res.json({ chat, messages: msgs || [] });
 });
 
 // ========== CHAT ==========
@@ -177,7 +206,7 @@ app.post('/api/chat', async (req, res) => {
   try {
     if (!req.session.user) return res.status(401).json({ error: 'Please login' });
 
-    const { message, history = [], model = 'claude-sonnet-5-6' } = req.body;
+    const { message, chatId, model = 'claude-sonnet-5-6', useBrain = true } = req.body;
     if (!message) return res.status(400).json({ error: 'Message required' });
 
     if ((req.session.user.credit_used || 0) >= CREDIT_UNITS) {
@@ -185,58 +214,76 @@ app.post('/api/chat', async (req, res) => {
     }
 
     const userId = req.session.user.id;
-    const file = userFiles.get(userId);
 
-    let content = [];
-    let textMessage = message;
+    // Get brain context
+    let brainContext = '';
+    if (useBrain) {
+      const { data: files } = await supabaseAdmin
+        .from('brain_files')
+        .select('filename, extracted_text')
+        .eq('user_id', userId)
+        .not('extracted_text', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(5);
 
-    if (file) {
-      if (file.type === 'pdf') {
-        textMessage = `User uploaded a PDF named "${file.name}".\n\nExtracted text (first part):\n${file.text}\n\n---\n\nUser question: ${message}`;
-      } else if (file.type === 'image') {
-        content.push({
-          type: 'image',
-          source: {
-            type: 'base64',
-            media_type: file.mimetype,
-            data: file.base64
-          }
-        });
+      if (files && files.length) {
+        brainContext = files.map(f => `--- File: ${f.filename} ---\n${(f.extracted_text || '').slice(0, 4000)}`).join('\n\n');
       }
     }
 
-    content.push({ type: 'text', text: textMessage });
+    // Load previous messages if chatId
+    let previous = [];
+    let currentChatId = chatId;
+    if (chatId) {
+      const { data: msgs } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', chatId).order('created_at');
+      previous = (msgs || []).map(m => ({ role: m.role, content: m.content }));
+    }
+
+    const system = `You are Sarah Mam, a premium personal study tutor.\n\n${brainContext ? 'The student has uploaded the following materials in their Brain. Prefer answering from this content when relevant, and mention the source file name when you use it:\n\n' + brainContext : 'No specific study materials uploaded yet. Answer generally.'}\n\nBe clear, structured, and encouraging. Use Hinglish when the user does.`;
 
     const messages = [
-      ...history.slice(-20).map(h => ({ role: h.role, content: typeof h.content === 'string' ? h.content : h.content })),
-      { role: 'user', content }
+      ...previous.slice(-12),
+      { role: 'user', content: message }
     ];
 
     const response = await anthropic.messages.create({
       model,
       max_tokens: 8192,
-      system: `You are Sarah Mam, a premium personal study tutor and mentor for Constant Abrar.
-You help students understand concepts deeply, explain step-by-step, create notes, solve problems, and prepare for exams.
-When a file (PDF or image) is provided, carefully analyze it and answer based on its content.
-Be clear, patient, structured and encouraging. Use simple language when needed. Reply in the user's language style (Hinglish is fine).`,
+      system,
       messages
     });
 
     const reply = response.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
 
+    // Save chat + messages
+    if (!currentChatId) {
+      const title = message.slice(0, 60);
+      const { data: newChat } = await supabaseAdmin.from('chats').insert({
+        user_id: userId,
+        title
+      }).select().single();
+      currentChatId = newChat?.id;
+    } else {
+      await supabaseAdmin.from('chats').update({ updated_at: new Date().toISOString() }).eq('id', currentChatId);
+    }
+
+    if (currentChatId) {
+      await supabaseAdmin.from('messages').insert([
+        { chat_id: currentChatId, user_id: userId, role: 'user', content: message },
+        { chat_id: currentChatId, user_id: userId, role: 'assistant', content: reply }
+      ]);
+    }
+
+    // Credit
     const used = Math.ceil(((response.usage?.input_tokens || 0) + (response.usage?.output_tokens || 0)) / 500);
     const newUsed = Math.min(CREDIT_UNITS, (req.session.user.credit_used || 0) + used);
-
-    await supabaseAdmin.from('profiles')
-      .update({ credit_used: newUsed })
-      .eq('id', req.session.user.id);
-
+    await supabaseAdmin.from('profiles').update({ credit_used: newUsed }).eq('id', userId);
     req.session.user.credit_used = newUsed;
 
     res.json({
       reply,
-      credit_percent: Math.min(100, Math.round((newUsed / CREDIT_UNITS) * 100)),
-      hasFile: !!file
+      chatId: currentChatId,
+      credit_percent: Math.min(100, Math.round((newUsed / CREDIT_UNITS) * 100))
     });
   } catch (err) {
     console.error(err);
