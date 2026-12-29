@@ -23,7 +23,16 @@
     </div>
 
     <div class="input-area">
+      <div class="file-indicator" id="fileIndicator" style="display:none; max-width:720px; margin:0 auto 8px; font-size:13px; color:#aaa; background:#1a1a1a; padding:8px 12px; border-radius:12px; border:1px solid #2a2a2a;">
+        <span id="fileName"></span>
+        <button id="clearFile" style="float:right; background:none; border:none; color:#ff6b6b; cursor:pointer; font-size:12px;">Remove</button>
+      </div>
       <div class="input-box">
+        <label for="fileInput" class="attach-btn" title="Upload PDF or Image">
+          <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        </label>
+        <input type="file" id="fileInput" accept=".pdf,image/*" style="display:none" />
+
         <select id="model">
           <option value="claude-haiku-5-5">Haiku</option>
           <option value="claude-sonnet-5-6" selected>Sonnet</option>
@@ -41,7 +50,13 @@
     const input = document.getElementById('input');
     const sendBtn = document.getElementById('sendBtn');
     const creditBadge = document.getElementById('creditBadge');
+    const fileInput = document.getElementById('fileInput');
+    const fileIndicator = document.getElementById('fileIndicator');
+    const fileNameEl = document.getElementById('fileName');
+    const clearFileBtn = document.getElementById('clearFile');
+
     let history = [];
+    let currentFile = null;
 
     fetch('/api/me', { credentials: 'include' })
       .then(r => { if (!r.ok) location.href = '/login'; return r.json(); })
@@ -54,6 +69,39 @@
     input.oninput = () => sendBtn.disabled = !input.value.trim();
     input.onkeydown = (e) => { if (e.key === 'Enter' && !sendBtn.disabled) send(); };
     sendBtn.onclick = send;
+
+    fileInput.onchange = async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append('file', file);
+
+      try {
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          credentials: 'include',
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.error || 'Upload failed');
+          return;
+        }
+        currentFile = data.file;
+        fileNameEl.textContent = `📄 ${data.file.name} (${data.file.size})`;
+        fileIndicator.style.display = 'block';
+      } catch {
+        alert('Upload error');
+      }
+      fileInput.value = '';
+    };
+
+    clearFileBtn.onclick = async () => {
+      await fetch('/api/upload', { method: 'DELETE', credentials: 'include' });
+      currentFile = null;
+      fileIndicator.style.display = 'none';
+    };
 
     function addMsg(role, text) {
       emptyState.style.display = 'none';
@@ -69,7 +117,10 @@
       if (!text) return;
       input.value = '';
       sendBtn.disabled = true;
-      addMsg('user', text);
+
+      let displayText = text;
+      if (currentFile) displayText = `[File: ${currentFile.name}] ${text}`;
+      addMsg('user', displayText);
       history.push({ role: 'user', content: text });
 
       const loading = document.createElement('div');
