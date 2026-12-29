@@ -141,7 +141,7 @@ button.primary:disabled {
 .messages {
   flex: 1;
   overflow-y: auto;
-  padding: 24px 16px 140px;
+  padding: 24px 16px 160px;
 }
 
 .messages-inner {
@@ -209,7 +209,24 @@ button.primary:disabled {
   gap: 8px;
 }
 
-.input-box input {
+.attach-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: #888;
+  flex-shrink: 0;
+}
+
+.attach-btn:hover {
+  background: #222;
+  color: #fff;
+}
+
+.input-box input[type="text"] {
   flex: 1;
   border: none;
   background: transparent;
@@ -227,6 +244,7 @@ button.primary:disabled {
   margin: 0;
   border-radius: 10px;
   background: #1a1a1a;
+  flex-shrink: 0;
 }
 
 .input-box button.send {
@@ -241,6 +259,7 @@ button.primary:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .input-box button.send:disabled {
