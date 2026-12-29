@@ -135,7 +135,7 @@ app.post('/api/chat', async (req, res) => {
     ];
 
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5-20250929',
+      model: 'claude-sonnet-5-6',
       max_tokens: 4096,
       system: `You are Sarah, a highly capable personal AI coding agent built for Constant Abrar.
 You help build websites, apps, softwares and discuss technical topics.
