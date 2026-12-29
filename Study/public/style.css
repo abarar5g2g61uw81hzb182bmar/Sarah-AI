@@ -5,9 +5,125 @@ body {
   background: #0a0a0a;
   color: #f5f5f5;
   min-height: 100vh;
-  overflow: hidden;
+  min-height: 100dvh;
 }
 
+/* ========== AUTH PAGES ========== */
+.container {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.card {
+  width: 100%;
+  max-width: 400px;
+  background: #111111;
+  border: 1px solid #222;
+  border-radius: 24px;
+  padding: 36px 24px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+
+.card h1 {
+  font-size: 26px;
+  font-weight: 650;
+  text-align: center;
+  letter-spacing: -0.4px;
+  margin-bottom: 6px;
+}
+
+.card .subtitle {
+  text-align: center;
+  color: #888;
+  margin: 0 0 28px;
+  font-size: 14px;
+}
+
+label {
+  display: block;
+  font-size: 13px;
+  color: #aaa;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+input[type="text"],
+input[type="email"],
+input[type="password"],
+select {
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid #2a2a2a;
+  background: #1a1a1a;
+  color: #fff;
+  font-size: 15px;
+  outline: none;
+  margin-bottom: 16px;
+  transition: border 0.15s;
+}
+
+input:focus,
+select:focus {
+  border-color: #555;
+}
+
+button.primary {
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  border: none;
+  background: #fff;
+  color: #000;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  margin-top: 4px;
+}
+
+button.primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(255,255,255,0.15);
+}
+
+button.primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.error {
+  background: #1f1010;
+  color: #ff6b6b;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  margin-bottom: 16px;
+  border: 1px solid #3a1a1a;
+}
+
+.link-text {
+  text-align: center;
+  margin-top: 24px;
+  font-size: 14px;
+  color: #777;
+}
+
+.link-text a {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.link-text a:hover {
+  text-decoration: underline;
+}
+
+/* ========== CHAT APP ========== */
 .app {
   display: flex;
   flex-direction: column;
@@ -15,7 +131,6 @@ body {
   height: 100dvh;
 }
 
-/* Navbar */
 .navbar {
   display: flex;
   align-items: center;
@@ -78,7 +193,6 @@ body {
   height: 28px;
 }
 
-/* Sidebar */
 .sidebar {
   position: fixed;
   top: 0;
@@ -157,7 +271,6 @@ body {
   pointer-events: auto;
 }
 
-/* Account Menu */
 .account-menu {
   position: absolute;
   top: 60px;
@@ -211,7 +324,6 @@ body {
   margin-top: 2px;
 }
 
-/* Messages */
 .messages {
   flex: 1;
   overflow-y: auto;
@@ -263,7 +375,6 @@ body {
   border: 1px solid #222;
 }
 
-/* Input Area */
 .input-area {
   position: fixed;
   bottom: 0;
@@ -373,5 +484,11 @@ body {
   .model-select {
     font-size: 12px;
     padding: 6px 8px;
+  }
+  .card {
+    padding: 28px 20px;
+  }
+  .card h1 {
+    font-size: 24px;
   }
 }
