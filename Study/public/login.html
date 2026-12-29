@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login - Sarah Mam</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Welcome back</h1>
+      <p class="subtitle">Login to Sarah Mam</p>
+      <div id="error" class="error" style="display:none"></div>
+      <form id="form">
+        <label>Email</label>
+        <input type="email" id="email" required placeholder="you@example.com" />
+        <label>Password</label>
+        <input type="password" id="password" required placeholder="••••••••" />
+        <button type="submit" class="primary" id="btn">Login</button>
+      </form>
+      <p class="link-text">Don't have an account? <a href="/signup">Sign up</a></p>
+    </div>
+  </div>
+  <script>
+    document.getElementById('form').onsubmit = async (e) => {
+      e.preventDefault();
+      const error = document.getElementById('error');
+      const btn = document.getElementById('btn');
+      error.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Logging in...';
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            email: document.getElementById('email').value,
+            password: document.getElementById('password').value
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          error.textContent = data.error || 'Login failed';
+          error.style.display = 'block';
+          btn.disabled = false;
+          btn.textContent = 'Login';
+          return;
+        }
+        location.href = '/chat';
+      } catch {
+        error.textContent = 'Network error';
+        error.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    };
+  </script>
+</body>
+</html>
