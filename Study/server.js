@@ -18,7 +18,7 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 50 * 1024 * 1024 },
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB safer for free tier
   fileFilter: (req, file, cb) => {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
     if (allowed.includes(file.mimetype)) cb(null, true);
@@ -28,7 +28,8 @@ const upload = multer({
 
 app.set('trust proxy', 1);
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '60mb' }));
+app.use(express.json({ limit: '30mb' }));
+app.use(express.urlencoded({ extended: true, limit: '30mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const isProduction = process.env.NODE_ENV === 'production' || process.env.RENDER;
@@ -137,9 +138,14 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
     };
 
     if (req.file.mimetype === 'application/pdf') {
-      const pdfData = await pdfParse(req.file.buffer);
-      fileData.text = (pdfData.text || '').slice(0, 30000);
-      fileData.type = 'pdf';
+      try {
+        const pdfData = await pdfParse(req.file.buffer);
+        fileData.text = (pdfData.text || '').slice(0, 20000);
+        fileData.type = 'pdf';
+      } catch (pdfErr) {
+        console.error('PDF parse error:', pdfErr);
+        return res.status(400).json({ error: 'Could not read this PDF. Try a smaller or text-based PDF.' });
+      }
     } else {
       fileData.base64 = req.file.buffer.toString('base64');
       fileData.type = 'image';
@@ -156,8 +162,8 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
       }
     });
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: err.message || 'Upload failed' });
+    console.error('Upload error:', err);
+    res.status(500).json({ error: err.message || 'Upload failed. Try a smaller file.' });
   }
 });
 
