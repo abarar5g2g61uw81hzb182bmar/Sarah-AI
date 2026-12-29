@@ -18,29 +18,26 @@ const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
   fileFilter: (req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
     if (allowed.includes(file.mimetype)) cb(null, true);
-    else cb(new Error('Only PDF and images (JPG, PNG, WebP) allowed'));
+    else cb(new Error('Only PDF and images allowed'));
   }
 });
 
 app.use(cors({ origin: true, credentials: true }));
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '60mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.use(session({
   secret: process.env.SESSION_SECRET || 'sarah-mam-secret',
   resave: false,
   saveUninitialized: false,
-  cookie: { maxAge: 7 * 24 * 60 * 60 * 1000 }
+  cookie: { maxAge: 7 * 24 * 60 * 60 * 1000, secure: false }
 }));
 
-// Credit: $1 = 100 units (show only %)
 const CREDIT_UNITS = 100;
-
-// In-memory file store per user session (simple, for free tier)
 const userFiles = new Map();
 
 // ========== AUTH ==========
@@ -102,11 +99,12 @@ app.get('/api/me', async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
 
   const { data: profile } = await supabaseAdmin.from('profiles')
-    .select('credit_used')
+    .select('credit_used, full_name')
     .eq('id', req.session.user.id).single();
 
   const credit_used = profile?.credit_used || 0;
   req.session.user.credit_used = credit_used;
+  req.session.user.fullName = profile?.full_name || req.session.user.fullName;
 
   res.json({
     user: {
@@ -131,10 +129,9 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
     if (req.file.mimetype === 'application/pdf') {
       const pdfData = await pdfParse(req.file.buffer);
-      fileData.text = pdfData.text.slice(0, 12000); // limit text
+      fileData.text = (pdfData.text || '').slice(0, 30000);
       fileData.type = 'pdf';
     } else {
-      // Image → base64 for Claude vision
       fileData.base64 = req.file.buffer.toString('base64');
       fileData.type = 'image';
     }
@@ -146,7 +143,7 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
       file: {
         name: fileData.name,
         type: fileData.type,
-        size: Math.round(fileData.size / 1024) + ' KB'
+        size: (fileData.size / (1024 * 1024)).toFixed(1) + ' MB'
       }
     });
   } catch (err) {
@@ -180,7 +177,7 @@ app.post('/api/chat', async (req, res) => {
 
     if (file) {
       if (file.type === 'pdf') {
-        textMessage = `User uploaded a PDF: "${file.name}"\n\nExtracted text:\n${file.text}\n\n---\n\nUser question: ${message}`;
+        textMessage = `User uploaded a PDF named "${file.name}".\n\nExtracted text (first part):\n${file.text}\n\n---\n\nUser question: ${message}`;
       } else if (file.type === 'image') {
         content.push({
           type: 'image',
@@ -190,21 +187,20 @@ app.post('/api/chat', async (req, res) => {
             data: file.base64
           }
         });
-        textMessage = message;
       }
     }
 
     content.push({ type: 'text', text: textMessage });
 
     const messages = [
-      ...history.map(h => ({ role: h.role, content: h.content })),
+      ...history.slice(-20).map(h => ({ role: h.role, content: typeof h.content === 'string' ? h.content : h.content })),
       { role: 'user', content }
     ];
 
     const response = await anthropic.messages.create({
       model,
-      max_tokens: 4096,
-      system: `You are Sarah Mam, a premium personal study tutor and mentor.
+      max_tokens: 8192,
+      system: `You are Sarah Mam, a premium personal study tutor and mentor for Constant Abrar.
 You help students understand concepts deeply, explain step-by-step, create notes, solve problems, and prepare for exams.
 When a file (PDF or image) is provided, carefully analyze it and answer based on its content.
 Be clear, patient, structured and encouraging. Use simple language when needed. Reply in the user's language style (Hinglish is fine).`,
@@ -213,9 +209,8 @@ Be clear, patient, structured and encouraging. Use simple language when needed. 
 
     const reply = response.content.filter(b => b.type === 'text').map(b => b.text).join('\n');
 
-    // Credit usage
-    const used = Math.ceil(((response.usage?.input_tokens || 0) + (response.usage?.output_tokens || 0)) / 600);
-    const newUsed = (req.session.user.credit_used || 0) + used;
+    const used = Math.ceil(((response.usage?.input_tokens || 0) + (response.usage?.output_tokens || 0)) / 500);
+    const newUsed = Math.min(CREDIT_UNITS, (req.session.user.credit_used || 0) + used);
 
     await supabaseAdmin.from('profiles')
       .update({ credit_used: newUsed })
