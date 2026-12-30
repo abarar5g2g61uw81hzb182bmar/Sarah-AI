@@ -53,4 +53,33 @@ create policy "Users manage own chats" on public.chats
 create policy "Users manage own messages" on public.messages
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+create table if not exists public.study_records (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  kind text not null,
+  title text,
+  payload jsonb not null default '{}'::jsonb,
+  created_at timestamptz default now()
+);
+
+create table if not exists public.study_settings (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null default '{}'::jsonb
+);
+
+grant all on table public.study_records to service_role;
+grant all on table public.study_settings to service_role;
+grant select, insert, update, delete on table public.study_records to authenticated;
+grant select, insert, update, delete on table public.study_settings to authenticated;
+
+alter table public.study_records enable row level security;
+alter table public.study_settings enable row level security;
+
+drop policy if exists "Users manage own study records" on public.study_records;
+drop policy if exists "Users manage own study settings" on public.study_settings;
+create policy "Users manage own study records" on public.study_records
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "Users manage own study settings" on public.study_settings
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 notify pgrst, 'reload schema';

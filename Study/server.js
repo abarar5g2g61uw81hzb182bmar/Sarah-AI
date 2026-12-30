@@ -290,6 +290,11 @@ app.post('/api/upload', (req, res) => {
         if (!ALLOWED.has(file.mimetype) && !extOk && !file.mimetype.startsWith('image/')) {
           return res.status(400).json({ error: 'Unsupported file: ' + file.originalname });
         }
+        const { data: dup } = await supabaseAdmin.from('brain_files').select('id').eq('user_id', user.id).eq('filename', file.originalname).eq('size', file.size).limit(1);
+        if (dup && dup.length) {
+          saved.push({ name: file.originalname, type: 'duplicate', size: 'already saved' });
+          continue;
+        }
         const item = await ingest(user.id, file, model);
         if (item.usage) usage = item.usage;
         saved.push({ name: item.name, type: item.type, size: item.size });
@@ -355,13 +360,51 @@ app.get('/api/chats/:id', async (req, res) => {
   res.json({ chat, messages: msgs || [] });
 });
 
+function tutorRules(body) {
+  const lang = { en: 'Reply in English.', hi: 'Reply in Hindi.', hinglish: 'Reply in Hinglish.', odia: 'Reply in Odia.' }[body.language] || 'Match the student language.';
+  const length = { short: 'Keep it short.', detail: 'Explain in detail with examples.', exam: 'Write a marks-oriented exam answer.', line: 'Answer in one sentence.' }[body.length] || '';
+  const level = body.level === 'beginner' ? 'Start from the basics.' : body.level === 'advanced' ? 'Go beyond a summary and explain the hard parts.' : '';
+  const style = { friendly: 'Tone: warm.', strict: 'Tone: strict examiner.', socratic: 'Ask one guiding question, then explain.', step: 'Use numbered steps.', motivate: 'Be encouraging and concrete.' }[body.style] || '';
+  return [lang, length, level, style].filter(Boolean).join(' ');
+}
+
+function bodyTokens(length) {
+  if (length === 'line') return 220;
+  if (length === 'short') return 700;
+  if (length === 'exam' || length === 'detail') return 2500;
+  return 1600;
+}
+
 const TOOLS = {
-  notes: 'Turn the student materials into clean study notes with headings, key definitions, and a short recap.',
-  quiz: 'Write 8 exam-style questions from the materials. After the questions, add an Answer key. Mark the source file when you use one.',
-  flashcards: 'Write 12 flashcards as "Q:" and "A:" pairs from the materials. Keep answers short.',
-  plan: 'Make a 7-day study plan from the materials. Each day needs a task, a time estimate, and what to revise.',
+  notes: 'Make clear study notes with headings, definitions, and a recap.',
+  'short-notes': 'Make very short revision notes, only the points worth memorising.',
+  'exam-notes': 'Make exam-oriented notes: definitions, scoring points, and one sample line.',
+  'formula-sheet': 'Extract formulas and what each symbol means. If a formula is not in the materials, say so.',
+  definitions: 'List important definitions from the materials.',
+  'important-points': 'List the points most likely to be asked.',
+  'mind-map': 'Write a text mind map using indentation. Do not claim it is a picture.',
+  compare: 'Make a markdown comparison table of the concepts in the topic.',
+  flashcards: 'Write 12 flashcards as Q: and A: pairs.',
+  plan: 'Make a 7-day study plan with a task, minutes, and what to revise each day.',
+  'plan-30': 'Make a 30-day study plan grouped by week.',
   revise: 'Make a revision sheet: must-remember points, likely mistakes, and a 10-minute drill.',
-  math: 'Solve the student problem step by step. Show the working. If the problem is in the notes, use that.'
+  math: 'Solve the problem step by step. Show the working.',
+  physics: 'Solve the physics numerical with formula, substitution, units, and final answer.',
+  chemistry: 'Balance or explain the chemical equation and name the reaction type.',
+  grammar: 'Correct the grammar and list each change.',
+  essay: 'Write an exam essay with introduction, body points, and conclusion.',
+  letter: 'Write a formal letter for the topic.',
+  translate: 'Translate the text. If no target language is given, translate between English and Hindi.',
+  vocab: 'Give the meaning, two synonyms, two antonyms, and one example sentence.',
+  comprehension: 'Write a short passage on the topic and 5 questions with answers.',
+  pyq: 'Write 6 previous-year style questions and a model answer for the first one.',
+  mock: 'Write a short mock: 5 MCQs and 2 short answers, then an answer key with reasons.',
+  'answer-check': 'Mark the student answer out of 10. Say what is correct, missing, and how to improve it.',
+  homework: 'Explain how to do the homework. Teach the method instead of only dumping a finished essay.',
+  cite: 'Write a simple reference for the topic and name the citation style.',
+  career: 'Give a practical next-6-months path for this goal.',
+  weakness: 'From the materials, list likely weak spots and a fix for each.',
+  checklist: 'Write an exam-day checklist for this subject.'
 };
 
 app.post('/api/study', async (req, res) => {
@@ -370,12 +413,18 @@ app.post('/api/study', async (req, res) => {
     if (!user) return;
     const mode = TOOLS[req.body.mode] ? req.body.mode : '';
     if (!mode) return res.status(400).json({ error: 'Unknown study tool' });
-    const topic = String(req.body.topic || '').slice(0, 2000);
-    const brain = await brainContext(user.id);
-    const label = { notes: 'Notes', quiz: 'Quiz', flashcards: 'Flashcards', plan: 'Study plan', revise: 'Revision', math: 'Math' }[mode];
-    const userText = topic ? `${label}: ${topic}` : `${label} from my Brain`;
-    const system = `You are Sarah Mam, a study tutor.\n${TOOLS[mode]}\n\n${brain.text ? 'Student Brain:\n' + brain.text : 'No files in the Brain yet. Say that clearly, then help with the topic if one was given.'}\nWhen you use a file, mention its name.`;
-    const result = await askClaude(modelOf(req.body.model), system, [{ role: 'user', content: userText }], 2500);
+    const topic = String(req.body.topic || '').slice(0, 4000);
+    const brainOnly = req.body.knowledge === 'brain';
+    const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id);
+    const userText = topic ? mode + ': ' + topic : mode + ' from my Brain';
+    const system = [
+      'You are Sarah Mam, a study tutor.',
+      tutorRules(req.body),
+      TOOLS[mode],
+      brain.text ? 'Student Brain:\n' + brain.text : 'No files are in the Brain.',
+      brainOnly ? 'Use only the Brain. If it does not contain the answer, say that. Do not invent the missing facts.' : 'Prefer the Brain and name the file. You may add standard school knowledge when the Brain is silent, and say when you do that.'
+    ].join('\n\n');
+    const result = await askClaude(modelOf(req.body.model), system, [{ role: 'user', content: userText }], bodyTokens(req.body.length));
     const saved = await saveExchange(user.id, req.body.chatId || null, userText, userText, result.reply);
     const credit_percent = await charge(req, result.usage);
     res.json({ reply: result.reply, chatId: saved.id, historyError: saved.warning || brain.warning || '', credit_percent });
@@ -385,28 +434,141 @@ app.post('/api/study', async (req, res) => {
   }
 });
 
+app.post('/api/quiz', async (req, res) => {
+  try {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const topic = String(req.body.topic || 'my uploaded notes').slice(0, 500);
+    const count = Math.min(10, Math.max(3, Number(req.body.count) || 5));
+    const brain = await brainContext(user.id);
+    const system = 'Return only JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"why":""}]}. Exactly ' + count + ' MCQs. answer is the index 0-3.\n\n' + (brain.text || 'No Brain files.');
+    const result = await askClaude(modelOf(req.body.model), system, [{ role: 'user', content: topic }], 2200);
+    let quiz = null;
+    try {
+      const raw = result.reply.slice(result.reply.indexOf('{'), result.reply.lastIndexOf('}') + 1);
+      quiz = JSON.parse(raw);
+    } catch { quiz = null; }
+    if (!quiz || !quiz.questions || !quiz.questions.length) return res.status(502).json({ error: 'Quiz could not be read. Try again.' });
+    const credit_percent = await charge(req, result.usage);
+    res.json({ quiz, credit_percent });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Quiz failed' });
+  }
+});
+
+app.get('/api/records', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).order('created_at', { ascending: false }).limit(100);
+  if (req.query.kind) query = query.eq('kind', String(req.query.kind));
+  const { data, error } = await query;
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.json({ records: data || [] });
+});
+
+app.post('/api/records', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const kind = String(req.body.kind || '').slice(0, 40);
+  if (!kind) return res.status(400).json({ error: 'Kind required' });
+  const { data, error } = await supabaseAdmin.from('study_records').insert({
+    user_id: req.session.user.id,
+    kind,
+    title: String(req.body.title || '').slice(0, 140),
+    payload: req.body.payload && typeof req.body.payload === 'object' ? req.body.payload : {}
+  }).select('id, kind, title, payload, created_at').single();
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.json({ record: data });
+});
+
+app.delete('/api/records/:id', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { error } = await supabaseAdmin.from('study_records').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.json({ success: true });
+});
+
+app.get('/api/settings', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { data, error } = await supabaseAdmin.from('study_settings').select('data').eq('user_id', req.session.user.id).maybeSingle();
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.json({ settings: (data && data.data) || {} });
+});
+
+app.post('/api/settings', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const data = req.body.settings && typeof req.body.settings === 'object' ? req.body.settings : {};
+  const { error } = await supabaseAdmin.from('study_settings').upsert({ user_id: req.session.user.id, data });
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.json({ success: true });
+});
+
+app.get('/api/brain/export', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { data, error } = await supabaseAdmin.from('brain_files').select('filename, file_type, extracted_text, created_at').eq('user_id', req.session.user.id);
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.setHeader('Content-Disposition', 'attachment; filename="sarah-brain.json"');
+  res.json({ files: data || [] });
+});
+
+app.get('/api/brain/:id', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { data, error } = await supabaseAdmin.from('brain_files').select('id, filename, file_type, extracted_text, created_at').eq('id', req.params.id).eq('user_id', req.session.user.id).single();
+  if (error || !data) return res.status(404).json({ error: 'File not found' });
+  res.json({ file: data });
+});
+
+app.patch('/api/brain/:id', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const text = String(req.body.extracted_text || '').slice(0, 40000);
+  const { error } = await supabaseAdmin.from('brain_files').update({ extracted_text: text }).eq('id', req.params.id).eq('user_id', req.session.user.id);
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.json({ success: true });
+});
+
+app.post('/api/youtube', async (req, res) => {
+  try {
+    const user = requireUser(req, res);
+    if (!user) return;
+    const id = String(req.body.url || '').match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+    if (!id) return res.status(400).json({ error: 'Paste a YouTube link.' });
+    const watch = await fetch('https://www.youtube.com/watch?v=' + id[1], { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+    const html = await watch.text();
+    const match = html.match(/"captionTracks":(\[.*?\])/);
+    if (!match) return res.status(404).json({ error: 'This video has no captions Sarah can read.' });
+    const tracks = JSON.parse(match[1].replace(/\\u0026/g, '&'));
+    const track = tracks.find((t) => t.languageCode === 'en') || tracks[0];
+    const xml = await (await fetch(track.baseUrl, { signal: AbortSignal.timeout(10000) })).text();
+    const text = [...xml.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)].map((m) => m[1].replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/&#39;/g, "'").replace(/"/g, '"')).join(' ').replace(/\s+/g, ' ').trim().slice(0, 20000);
+    if (text.length < 40) return res.status(404).json({ error: 'Captions were empty.' });
+    await storeBrain(user.id, 'YouTube ' + id[1], 'text/plain', text.length, 'youtube', text);
+    res.json({ success: true, file: { name: 'YouTube ' + id[1], type: 'youtube' } });
+  } catch (error) {
+    res.status(500).json({ error: error.message || 'YouTube import failed' });
+  }
+});
+
 app.post('/api/chat', async (req, res) => {
   try {
     const user = requireUser(req, res);
     if (!user) return;
     const message = String(req.body.message || '').trim();
     if (!message) return res.status(400).json({ error: 'Message required' });
-    const brain = req.body.useBrain === false ? { text: '', warning: '' } : await brainContext(user.id);
+    const brainOnly = req.body.knowledge === 'brain';
+    const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id);
     let previous = [];
     if (req.body.chatId) {
       const { data } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.body.chatId).order('created_at');
       previous = (data || []).slice(-12).map((m) => ({ role: m.role, content: m.content }));
     }
-    const system = `You are Sarah Mam, a personal study tutor. Be clear and structured. Use Hinglish when the user does.\n${brain.text ? 'Prefer the student Brain and name the file you use:\n\n' + brain.text : 'No study files uploaded yet.'}`;
-    const result = await askClaude(modelOf(req.body.model), system, [...previous, { role: 'user', content: message }], 2500);
+    const system = [
+      'You are Sarah Mam, a personal study tutor.',
+      tutorRules(req.body),
+      brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
+      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.'
+    ].join('\n\n');
+    const result = await askClaude(modelOf(req.body.model), system, [...previous, { role: 'user', content: message }], bodyTokens(req.body.length));
     const saved = await saveExchange(user.id, req.body.chatId || null, message, message, result.reply);
     const credit_percent = await charge(req, result.usage);
-    res.json({
-      reply: result.reply,
-      chatId: saved.id,
-      historyError: saved.warning || brain.warning || '',
-      credit_percent
-    });
+    res.json({ reply: result.reply, chatId: saved.id, historyError: saved.warning || brain.warning || '', credit_percent });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message || 'Something went wrong' });

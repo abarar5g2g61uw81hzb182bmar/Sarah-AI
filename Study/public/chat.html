@@ -2,307 +2,358 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Sarah Mam</title>
-  <link rel="stylesheet" href="/style.css" />
   <style>
-    .skeleton { background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%); background-size: 200% 100%; animation: shimmer 1.6s infinite; border-radius: 12px; }
-    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-    .skeleton-msg { height: 64px; margin-bottom: 16px; max-width: 70%; }
-    .skeleton-msg.user { align-self: flex-end; width: 55%; }
-    .skeleton-msg.assistant { align-self: flex-start; width: 75%; }
-    #skeletonLoader { display: flex; flex-direction: column; gap: 16px; padding: 20px 0; }
-    .history-panel { display: none; padding: 4px; }
-    .history-panel.show { display: block; }
-    .history-item { padding: 10px 12px; border-radius: 12px; font-size: 13.5px; color: #ddd; cursor: pointer; margin-bottom: 4px; display: flex; justify-content: space-between; gap: 8px; }
-    .history-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .history-item:hover { background: rgba(255,255,255,0.06); }
-    .tool-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0 12px; }
-    .tool-row button, .url-row button { border: 0; border-radius: 12px; background: rgba(255,255,255,0.08); color: #eee; min-height: 40px; }
-    .url-row { display: flex; gap: 6px; margin-top: 8px; }
-    .url-row input { flex: 1; min-width: 0; border-radius: 12px; border: 0; background: rgba(255,255,255,0.06); color: #fff; padding: 0 10px; }
-    .msg { white-space: pre-wrap; }
+    :root { color-scheme: dark; --bg:#090909; --panel:rgba(255,255,255,.06); --line:rgba(255,255,255,.12); --text:#f4f2ee; --muted:#a39e94; --ink:#111; }
+    body.light { color-scheme: light; --bg:#f4f2ee; --panel:rgba(255,255,255,.72); --line:rgba(0,0,0,.08); --text:#171717; --muted:#5c584f; --ink:#f4f2ee; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100dvh; background:var(--bg); color:var(--text); font:16px/1.5 Outfit, ui-sans-serif, system-ui, sans-serif; }
+    button, input, select, textarea { font:inherit; color:inherit; }
+    button { cursor:pointer; }
+    .app { display:grid; grid-template-columns:220px 1fr; min-height:100dvh; }
+    nav { border-right:1px solid var(--line); padding:16px 12px; display:flex; flex-direction:column; gap:6px; background:var(--panel); backdrop-filter:blur(16px); }
+    nav h1 { font-size:22px; margin:0 0 10px; }
+    nav button, .dock button { border:0; background:transparent; text-align:left; border-radius:12px; min-height:42px; padding:0 12px; }
+    nav button.on, .dock button.on { background:var(--text); color:var(--bg); }
+    main { display:flex; flex-direction:column; min-width:0; min-height:100dvh; }
+    header { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 16px; border-bottom:1px solid var(--line); }
+    .panel { display:none; flex:1; overflow:auto; padding:16px; }
+    .panel.on { display:block; }
+    #chat.panel.on { display:flex; flex-direction:column; padding:0; }
+    .msgs { flex:1; overflow:auto; padding:18px 16px 8px; display:flex; flex-direction:column; gap:10px; }
+    .bubble { max-width:min(720px, 92%); white-space:pre-wrap; padding:12px 14px; border-radius:18px; background:var(--panel); border:1px solid var(--line); }
+    .bubble.user { align-self:flex-end; background:var(--text); color:var(--bg); }
+    .composer { border-top:1px solid var(--line); padding:10px; display:flex; flex-direction:column; gap:8px; }
+    .row, .chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .chips button, .tool, .ghost { border:1px solid var(--line); background:var(--panel); border-radius:999px; min-height:36px; padding:0 12px; }
+    .chips button.on { background:var(--text); color:var(--bg); }
+    textarea, input[type="text"], input[type="url"], select { width:100%; border:1px solid var(--line); background:transparent; border-radius:14px; padding:10px 12px; }
+    textarea { min-height:52px; resize:vertical; }
+    .send { border:0; border-radius:14px; min-height:44px; padding:0 16px; background:var(--text); color:var(--bg); }
+    .card { border:1px solid var(--line); background:var(--panel); border-radius:16px; padding:12px; margin-bottom:10px; }
+    .muted { color:var(--muted); font-size:13px; }
+    .dock { display:none; }
+    .quiz button.option { display:block; width:100%; text-align:left; margin-top:6px; }
+    @media (max-width:800px) {
+      .app { grid-template-columns:1fr; }
+      nav { display:none; }
+      .dock { display:flex; position:sticky; bottom:0; gap:4px; overflow:auto; padding:8px; border-top:1px solid var(--line); background:var(--bg); }
+      .dock button { flex:1; text-align:center; font-size:12px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
   </style>
 </head>
 <body>
   <div class="app">
-    <nav class="navbar">
-      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-      </button>
-      <div class="nav-title">Sarah Mam</div>
-      <div class="nav-right">
-        <div class="credit-badge" id="creditBadge">—</div>
-        <button class="icon-btn account-btn" id="accountBtn" aria-label="Account">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-        </button>
-      </div>
+    <nav id="nav">
+      <h1>Sarah</h1>
+      <button type="button" data-tab="chat" class="on">Chat</button>
+      <button type="button" data-tab="brain">Brain</button>
+      <button type="button" data-tab="practice">Practice</button>
+      <button type="button" data-tab="plan">Plan</button>
+      <button type="button" data-tab="progress">Progress</button>
+      <button type="button" data-tab="tools">Tools</button>
+      <button type="button" data-tab="settings">Settings</button>
+      <button type="button" id="logout" style="margin-top:auto">Logout</button>
     </nav>
-
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header">
-        <h2>Menu</h2>
-        <button class="icon-btn close-btn" id="closeMenu" aria-label="Close">×</button>
-      </div>
-      <div class="sidebar-content">
-        <div class="menu-item" id="newChat"><span>New Chat</span></div>
-        <div class="menu-item" id="historyBtn"><span>History</span></div>
-        <div class="history-panel" id="historyPanel"></div>
-        <div class="menu-item" id="brainBtn"><span>Brain <span id="brainCount"></span></span></div>
-        <div class="history-panel" id="brainPanel"></div>
-        <p style="margin:14px 4px 6px;color:#888;font-size:12px">Study tools</p>
-        <div class="tool-row">
-          <button type="button" data-tool="notes">Notes</button>
-          <button type="button" data-tool="quiz">Quiz</button>
-          <button type="button" data-tool="flashcards">Cards</button>
-          <button type="button" data-tool="plan">Plan</button>
-          <button type="button" data-tool="revise">Revise</button>
-          <button type="button" data-tool="math">Math</button>
-        </div>
-      </div>
-      <div class="sidebar-footer">
-        <div class="menu-item" id="logoutBtn"><span>Logout</span></div>
-      </div>
-    </aside>
-    <div class="overlay" id="overlay"></div>
-
-    <div class="account-menu" id="accountMenu">
-      <div class="account-info">
-        <div>
-          <div class="acc-name" id="accName">Loading...</div>
-          <div class="acc-email" id="accEmail"></div>
-        </div>
-      </div>
-      <div class="menu-item" id="logoutFromMenu">Logout</div>
-    </div>
-
-    <div class="messages" id="messages">
-      <div class="messages-inner" id="messagesInner">
-        <div id="skeletonLoader">
-          <div class="skeleton skeleton-msg assistant"></div>
-          <div class="skeleton skeleton-msg user"></div>
-          <div class="skeleton skeleton-msg assistant"></div>
-        </div>
-        <div class="empty-state" id="emptyState" style="display:none">What would you like to study today?</div>
-      </div>
-    </div>
-
-    <div class="input-area">
-      <div class="file-indicator" id="fileIndicator">
-        <span id="fileName"></span>
-        <button id="clearFile" class="icon-btn small" type="button">×</button>
-      </div>
-      <div class="input-box">
-        <label for="fileInput" class="icon-btn attach-btn" title="Upload to Brain">+</label>
-        <input type="file" id="fileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.xlsx,.pptx,.zip,image/*" hidden />
-        <label for="cameraInput" class="icon-btn attach-btn" title="Scan with camera">◎</label>
-        <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
-        <select id="model" class="model-select">
-          <option value="claude-haiku-5-5">Haiku 5.5</option>
-          <option value="claude-sonnet-5-6" selected>Sonnet 5.6</option>
-          <option value="claude-opus-5-6">Opus 5.6</option>
-          <option value="claude-fable-5-2">Fable 5.2</option>
-        </select>
-        <input type="text" id="input" placeholder="Ask Sarah Mam..." autocomplete="off" />
-        <button class="send-btn" id="sendBtn" disabled type="button">Send</button>
-      </div>
-    </div>
+    <main>
+      <header>
+        <strong id="title">Chat</strong>
+        <span class="muted" id="credit">—</span>
+      </header>
+      <section id="chat" class="panel on">
+        <div class="msgs" id="msgs"><p class="muted">Ask from your notes, or use a tool. Sarah names the file when she uses it.</p></div>
+        <form class="composer" id="ask">
+          <div class="chips" id="modes"></div>
+          <div class="row">
+            <select id="model">
+              <option value="claude-haiku-5-5">Haiku 5.5</option>
+              <option value="claude-sonnet-5-6" selected>Sonnet 5.6</option>
+              <option value="claude-opus-5-6">Opus 5.6</option>
+              <option value="claude-fable-5-2">Fable 5.2</option>
+            </select>
+            <label class="ghost">Files<input id="files" type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.xlsx,.pptx,.zip,image/*" /></label>
+            <label class="ghost">Folder<input id="folder" type="file" hidden webkitdirectory multiple /></label>
+            <label class="ghost">Scan<input id="camera" type="file" hidden accept="image/*" capture="environment" /></label>
+            <button type="button" id="voice" class="ghost">Voice</button>
+          </div>
+          <textarea id="input" placeholder="Ask Sarah"></textarea>
+          <div class="row">
+            <button class="send" type="submit">Send</button>
+            <button type="button" id="again" class="ghost">Explain again</button>
+            <button type="button" id="regen" class="ghost">Regenerate</button>
+            <button type="button" id="speak" class="ghost">Speak last answer</button>
+            <button type="button" id="newChat" class="ghost">New chat</button>
+          </div>
+        </form>
+      </section>
+      <section id="brain" class="panel"></section>
+      <section id="practice" class="panel"></section>
+      <section id="plan" class="panel"></section>
+      <section id="progress" class="panel"></section>
+      <section id="tools" class="panel"></section>
+      <section id="settings" class="panel"></section>
+      <div class="dock" id="dock"></div>
+    </main>
   </div>
   <script>
-    const messagesInner = document.getElementById('messagesInner');
-    const input = document.getElementById('input');
-    const sendBtn = document.getElementById('sendBtn');
-    const creditBadge = document.getElementById('creditBadge');
-    const sidebar = document.getElementById('sidebar');
-    const overlay = document.getElementById('overlay');
-    const historyPanel = document.getElementById('historyPanel');
-    const brainPanel = document.getElementById('brainPanel');
-    let currentChatId = null;
-
-    function closeMenu() {
-      sidebar.classList.remove('open');
-      overlay.classList.remove('show');
+    const prefs = { language:'hinglish', length:'detail', level:'normal', style:'step', knowledge:'both', theme:'dark', font:16 };
+    let chatId = null, lastUser = '', busy = false, quiz = null, quizIndex = 0, quizScore = [], timer = null, seconds = 25 * 60;
+    const msgs = document.getElementById('msgs');
+    const modes = [
+      ['language','hinglish','Hinglish'],['language','en','English'],['language','hi','Hindi'],['language','odia','Odia'],
+      ['length','line','One line'],['length','short','Short'],['length','detail','Detailed'],['length','exam','Exam'],
+      ['level','beginner','Beginner'],['level','advanced','Advanced'],
+      ['style','friendly','Friendly'],['style','strict','Strict'],['style','socratic','Socratic'],['style','step','Steps'],
+      ['knowledge','brain','Brain only'],['knowledge','both','Brain + school'],['knowledge','off','No files']
+    ];
+    const modeBox = document.getElementById('modes');
+    modes.forEach(([key, value, label]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = label; b.dataset.key = key; b.dataset.value = value;
+      b.onclick = () => { prefs[key] = value; paintModes(); };
+      modeBox.appendChild(b);
+    });
+    function paintModes() {
+      [...modeBox.children].forEach(b => b.classList.toggle('on', prefs[b.dataset.key] === b.dataset.value));
+      document.body.classList.toggle('light', prefs.theme === 'light');
+      document.body.style.fontSize = (prefs.font || 16) + 'px';
     }
-    function addMsg(role, text) {
-      const empty = document.getElementById('emptyState');
-      if (empty) empty.remove();
-      const div = document.createElement('div');
-      div.className = 'msg ' + role;
-      div.textContent = text;
-      messagesInner.appendChild(div);
-      messagesInner.parentElement.scrollTop = messagesInner.parentElement.scrollHeight;
+    function tab(name) {
+      document.querySelectorAll('nav button[data-tab], .dock button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
+      document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === name));
+      document.getElementById('title').textContent = name[0].toUpperCase() + name.slice(1);
+      if (name === 'brain') loadBrain();
+      if (name === 'plan') loadPlan();
+      if (name === 'progress') loadProgress();
+      if (name === 'practice') paintPractice();
+      if (name === 'tools') paintTools();
+      if (name === 'settings') paintSettings();
     }
-    function setCredit(value) {
-      if (value !== undefined) creditBadge.textContent = value + '%';
+    document.getElementById('nav').onclick = (e) => { if (e.target.dataset.tab) tab(e.target.dataset.tab); };
+    const dock = document.getElementById('dock');
+    ['chat','brain','practice','plan','tools','settings'].forEach(name => {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.tab = name; b.textContent = name; b.onclick = () => tab(name); dock.appendChild(b);
+    });
+    tab('chat');
+    async function api(url, opt) {
+      const res = await fetch(url, { credentials:'include', ...opt });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) location.href = '/login';
+      if (!res.ok) throw new Error(data.error || 'Request failed');
+      return data;
     }
-
-    async function loadHistory() {
-      const res = await fetch('/api/chats', { credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok) {
-        historyPanel.innerHTML = '<div class="history-item"><span>' + (data.error || 'History failed') + '</span></div>';
-        return;
-      }
-      const chats = data.chats || [];
-      historyPanel.innerHTML = chats.length
-        ? chats.map(c => '<div class="history-item" data-id="' + c.id + '"><span>' + (c.title || 'Chat') + '</span></div>').join('')
-        : '<div class="history-item"><span>No chats yet</span></div>';
-      historyPanel.querySelectorAll('[data-id]').forEach(el => {
-        el.onclick = () => loadChat(el.dataset.id);
-      });
+    function bubble(role, text) {
+      const el = document.createElement('div');
+      el.className = 'bubble ' + role;
+      el.textContent = text;
+      msgs.appendChild(el);
+      msgs.scrollTop = msgs.scrollHeight;
     }
-    async function loadChat(id) {
-      const res = await fetch('/api/chats/' + id, { credentials: 'include' });
-      const data = await res.json();
-      if (!res.ok) return alert(data.error || 'Could not open chat');
-      currentChatId = id;
-      messagesInner.innerHTML = '';
-      (data.messages || []).forEach(m => addMsg(m.role, m.content));
-      closeMenu();
+    function payload() {
+      return { model: document.getElementById('model').value, language: prefs.language, length: prefs.length, level: prefs.level, style: prefs.style, knowledge: prefs.knowledge, chatId };
     }
-    async function loadBrain() {
-      const res = await fetch('/api/brain', { credentials: 'include' });
-      const data = await res.json();
-      const files = data.files || [];
-      document.getElementById('brainCount').textContent = files.length ? '(' + files.length + ')' : '';
-      if (!res.ok) {
-        brainPanel.innerHTML = '<div class="history-item"><span>' + (data.error || 'Brain failed') + '</span></div>';
-        return;
-      }
-      brainPanel.innerHTML = files.length
-        ? files.map(f => '<div class="history-item"><span>' + f.filename + '</span><button type="button" data-del="' + f.id + '" aria-label="Remove">×</button></div>').join('')
-        : '<div class="history-item"><span>No files yet</span></div>';
-      brainPanel.innerHTML += '<form class="url-row" id="urlForm"><input id="urlInput" placeholder="Paste a page link" /><button type="submit">Add</button></form>';
-      brainPanel.querySelectorAll('[data-del]').forEach(btn => {
-        btn.onclick = async (e) => {
-          e.stopPropagation();
-          await fetch('/api/brain/' + btn.dataset.del, { method: 'DELETE', credentials: 'include' });
-          loadBrain();
-        };
-      });
-      document.getElementById('urlForm').onsubmit = async (e) => {
-        e.preventDefault();
-        const url = document.getElementById('urlInput').value.trim();
-        const response = await fetch('/api/import-url', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
-        const body = await response.json();
-        if (!response.ok) return alert(body.error || 'Import failed');
-        loadBrain();
-      };
-    }
-
-    async function loadUser() {
+    async function boot() {
       try {
-        const res = await fetch('/api/me', { credentials: 'include' });
-        if (!res.ok) { location.href = '/login'; return; }
-        const data = await res.json();
-        document.getElementById('accEmail').textContent = data.user.email;
-        document.getElementById('accName').textContent = data.user.fullName || 'User';
-        setCredit(data.user.credit_percent);
-        document.getElementById('skeletonLoader').style.display = 'none';
-        document.getElementById('emptyState').style.display = 'block';
-        loadHistory();
-        loadBrain();
+        const me = await api('/api/me');
+        document.getElementById('credit').textContent = me.user.credit_percent + '% used';
+        const saved = await api('/api/settings').catch(() => ({ settings:{} }));
+        Object.assign(prefs, saved.settings || {});
+        paintModes();
       } catch { location.href = '/login'; }
     }
-    loadUser();
-
-    input.oninput = () => { sendBtn.disabled = !input.value.trim(); };
-    input.onkeydown = (e) => { if (e.key === 'Enter' && !sendBtn.disabled) send(); };
-    sendBtn.onclick = send;
-    document.getElementById('menuBtn').onclick = () => { sidebar.classList.add('open'); overlay.classList.add('show'); };
-    document.getElementById('closeMenu').onclick = overlay.onclick = closeMenu;
-    document.getElementById('accountBtn').onclick = (e) => { e.stopPropagation(); document.getElementById('accountMenu').classList.toggle('show'); };
-    document.addEventListener('click', () => document.getElementById('accountMenu').classList.remove('show'));
-    document.getElementById('logoutBtn').onclick = document.getElementById('logoutFromMenu').onclick = async () => {
-      await fetch('/api/logout', { method: 'POST', credentials: 'include' });
-      location.href = '/login';
+    boot();
+    document.getElementById('logout').onclick = async () => { await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/login'; };
+    document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; msgs.innerHTML = '<p class="muted">New chat.</p>'; };
+    async function sendText(text) {
+      if (!text || busy) return;
+      busy = true; lastUser = text; bubble('user', text);
+      try {
+        const data = await api('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), message: text }) });
+        if (data.chatId) chatId = data.chatId;
+        bubble('assistant', data.reply + (data.historyError ? '\n\n' + data.historyError : ''));
+        if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
+      } catch (err) { bubble('assistant', err.message); }
+      busy = false;
+    }
+    document.getElementById('ask').onsubmit = (e) => { e.preventDefault(); const box = document.getElementById('input'); const text = box.value.trim(); box.value = ''; sendText(text); };
+    document.getElementById('again').onclick = () => sendText('Explain that again in a different way. ' + lastUser);
+    document.getElementById('regen').onclick = () => sendText(lastUser);
+    document.getElementById('speak').onclick = () => {
+      const last = [...msgs.querySelectorAll('.bubble.assistant')].pop();
+      if (!last || !window.speechSynthesis) return alert('Speech is not available on this browser.');
+      speechSynthesis.cancel();
+      speechSynthesis.speak(new SpeechSynthesisUtterance(last.textContent.slice(0, 800)));
     };
-    document.getElementById('newChat').onclick = () => {
-      currentChatId = null;
-      messagesInner.innerHTML = '<div class="empty-state" id="emptyState">What would you like to study today?</div>';
-      closeMenu();
+    const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+    document.getElementById('voice').onclick = () => {
+      if (!Rec) return alert('Voice input is not available on this browser.');
+      const rec = new Rec(); rec.lang = prefs.language === 'hi' || prefs.language === 'hinglish' ? 'hi-IN' : prefs.language === 'odia' ? 'or-IN' : 'en-IN';
+      rec.onresult = (e) => { document.getElementById('input').value = e.results[0][0].transcript; };
+      rec.start();
     };
-    document.getElementById('historyBtn').onclick = () => { historyPanel.classList.toggle('show'); loadHistory(); };
-    document.getElementById('brainBtn').onclick = () => { brainPanel.classList.toggle('show'); loadBrain(); };
-
-    async function uploadFiles(list) {
+    async function upload(list) {
       const form = new FormData();
-      [...list].forEach(file => form.append('files', file));
+      [...list].forEach(f => form.append('files', f));
       form.append('model', document.getElementById('model').value);
-      const res = await fetch('/api/upload', { method: 'POST', credentials: 'include', body: form });
-      const data = await res.json();
-      if (!res.ok) { alert(data.error || 'Upload failed'); return; }
-      const names = (data.files || []).map(f => f.name).join(', ');
-      document.getElementById('fileName').textContent = names + ' saved to Brain';
-      document.getElementById('fileIndicator').classList.add('show');
-      setCredit(data.credit_percent);
-      loadBrain();
+      const data = await api('/api/upload', { method:'POST', body: form });
+      const line = (data.files || []).map(f => f.name + ' (' + f.type + ')').join(', ');
+      bubble('assistant', 'Brain: ' + line);
+      if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
     }
-    document.getElementById('fileInput').onchange = (e) => { if (e.target.files.length) uploadFiles(e.target.files); e.target.value = ''; };
-    document.getElementById('cameraInput').onchange = (e) => { if (e.target.files.length) uploadFiles(e.target.files); e.target.value = ''; };
-    document.getElementById('clearFile').onclick = () => document.getElementById('fileIndicator').classList.remove('show');
+    document.getElementById('files').onchange = (e) => { if (e.target.files.length) upload(e.target.files).catch(err => alert(err.message)); e.target.value = ''; };
+    document.getElementById('folder').onchange = (e) => { if (e.target.files.length) upload([...e.target.files].slice(0, 15)).catch(err => alert(err.message)); e.target.value = ''; };
+    document.getElementById('camera').onchange = (e) => { if (e.target.files.length) upload(e.target.files).catch(err => alert(err.message)); e.target.value = ''; };
 
-    document.querySelectorAll('[data-tool]').forEach(btn => {
-      btn.onclick = () => runTool(btn.dataset.tool);
-    });
-
-    async function runTool(mode) {
-      const topic = input.value.trim();
-      input.value = '';
-      sendBtn.disabled = true;
-      addMsg('user', topic ? mode + ': ' + topic : mode);
-      const loading = document.createElement('div');
-      loading.className = 'msg loading';
-      loading.textContent = 'Thinking...';
-      messagesInner.appendChild(loading);
-      closeMenu();
-      try {
-        const res = await fetch('/api/study', {
-          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mode, topic, model: document.getElementById('model').value, chatId: currentChatId })
-        });
-        const data = await res.json();
-        loading.remove();
-        if (!res.ok) return addMsg('assistant', data.error || 'Error');
-        addMsg('assistant', data.reply);
-        if (data.chatId) currentChatId = data.chatId;
-        if (data.historyError) addMsg('assistant', data.historyError);
-        setCredit(data.credit_percent);
-        loadHistory();
-      } catch {
-        loading.remove();
-        addMsg('assistant', 'Network error');
-      }
+    async function loadBrain() {
+      const box = document.getElementById('brain');
+      const data = await api('/api/brain').catch(err => ({ error: err.message, files: [] }));
+      const files = data.files || [];
+      const bytes = files.reduce((s, f) => s + (f.size || 0), 0);
+      box.innerHTML = '<div class="card"><strong>Your Brain</strong><p class="muted">' + files.length + ' files · ' + (bytes / 1048576).toFixed(1) + ' MB of stored text size. Duplicate uploads are skipped.</p><div class="row"><input id="pageUrl" placeholder="https:// or YouTube link" /><button class="send" id="addUrl" type="button">Import</button><button class="ghost" id="exportBrain" type="button">Export</button></div><p class="muted">' + (data.error || '') + '</p></div>';
+      files.forEach(f => {
+        const card = document.createElement('div'); card.className = 'card';
+        card.innerHTML = '<strong></strong><p class="muted"></p><div class="row"><button type="button" class="ghost">Preview</button><button type="button" class="ghost">Delete</button></div>';
+        card.querySelector('strong').textContent = f.filename;
+        card.querySelector('p').textContent = (f.file_type || 'file');
+        const [preview, del] = card.querySelectorAll('button');
+        preview.onclick = async () => {
+          const one = await api('/api/brain/' + f.id);
+          const area = document.createElement('textarea'); area.value = one.file.extracted_text || '';
+          const save = document.createElement('button'); save.className = 'send'; save.textContent = 'Save correction';
+          save.onclick = async () => { await api('/api/brain/' + f.id, { method:'PATCH', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ extracted_text: area.value }) }); alert('Saved'); };
+          card.append(area, save);
+        };
+        del.onclick = async () => { await api('/api/brain/' + f.id, { method:'DELETE' }); loadBrain(); };
+        box.appendChild(card);
+      });
+      document.getElementById('addUrl').onclick = async () => {
+        const url = document.getElementById('pageUrl').value.trim();
+        const path = /youtu/.test(url) ? '/api/youtube' : '/api/import-url';
+        try { await api(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ url }) }); loadBrain(); }
+        catch (err) { alert(err.message); }
+      };
+      document.getElementById('exportBrain').onclick = () => { location.href = '/api/brain/export'; };
     }
-
-    async function send() {
-      const text = input.value.trim();
-      if (!text) return;
-      input.value = '';
-      sendBtn.disabled = true;
-      addMsg('user', text);
-      const loading = document.createElement('div');
-      loading.className = 'msg loading';
-      loading.textContent = 'Thinking...';
-      messagesInner.appendChild(loading);
-      try {
-        const res = await fetch('/api/chat', {
-          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: text, chatId: currentChatId, model: document.getElementById('model').value, useBrain: true })
-        });
-        const data = await res.json();
-        loading.remove();
-        if (!res.ok) return addMsg('assistant', data.error || 'Error');
-        addMsg('assistant', data.reply);
-        if (data.chatId) currentChatId = data.chatId;
-        if (data.historyError) addMsg('assistant', data.historyError);
-        setCredit(data.credit_percent);
-        loadHistory();
-      } catch {
-        loading.remove();
-        addMsg('assistant', 'Network error');
-      }
+    function paintPractice() {
+      const box = document.getElementById('practice');
+      if (box.dataset.ready) return; box.dataset.ready = '1';
+      box.innerHTML = '<div class="card"><strong>Practice test</strong><p class="muted">Questions come from your Brain when files exist. Score is saved.</p><input id="quizTopic" placeholder="Chapter or topic" /><div class="row" style="margin-top:8px"><button class="send" id="makeQuiz" type="button">Make 5 questions</button></div><div id="quizBox"></div></div>';
+      document.getElementById('makeQuiz').onclick = async () => {
+        const topic = document.getElementById('quizTopic').value.trim();
+        document.getElementById('quizBox').textContent = 'Making questions...';
+        try {
+          const data = await api('/api/quiz', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), topic, count: 5 }) });
+          quiz = data.quiz.questions; quizIndex = 0; quizScore = [];
+          if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
+          showQuestion();
+        } catch (err) { document.getElementById('quizBox').textContent = err.message; }
+      };
     }
+    function showQuestion() {
+      const box = document.getElementById('quizBox');
+      if (quizIndex >= quiz.length) return finishQuiz();
+      const q = quiz[quizIndex];
+      box.innerHTML = '<p><strong>' + (quizIndex + 1) + '. </strong></p>';
+      box.querySelector('strong').parentElement.append(document.createTextNode(q.q));
+      (q.options || []).forEach((opt, i) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost option'; b.textContent = opt;
+        b.onclick = () => { quizScore.push({ ok: i === q.answer, why: q.why, q: q.q }); quizIndex++; showQuestion(); };
+        box.appendChild(b);
+      });
+    }
+    async function finishQuiz() {
+      const right = quizScore.filter(x => x.ok).length;
+      const box = document.getElementById('quizBox');
+      box.innerHTML = '<p><strong>' + right + '/' + quizScore.length + '</strong></p>';
+      quizScore.forEach(item => { const p = document.createElement('p'); p.textContent = (item.ok ? 'Right: ' : 'Wrong: ') + item.q + (item.why ? ' — ' + item.why : ''); box.appendChild(p); });
+      await api('/api/records', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kind:'quiz', title: right + '/' + quizScore.length, payload: { right, total: quizScore.length } }) }).catch(err => alert(err.message));
+    }
+    async function loadPlan() {
+      const box = document.getElementById('plan');
+      const data = await api('/api/records?kind=task').catch(err => ({ error: err.message, records: [] }));
+      box.innerHTML = '<div class="card"><strong>Study plan</strong><div class="row"><input id="taskText" placeholder="Add a task" /><button class="send" id="addTask" type="button">Add</button></div><p id="clock" class="muted">25:00</p><button class="ghost" id="pomo" type="button">Start pomodoro</button><p class="muted">' + (data.error || '') + '</p></div>';
+      (data.records || []).forEach(rec => {
+        const row = document.createElement('div'); row.className = 'card';
+        row.innerHTML = '<span></span> <button type="button" class="ghost">Done</button>';
+        row.querySelector('span').textContent = rec.title;
+        row.querySelector('button').onclick = async () => { await api('/api/records/' + rec.id, { method:'DELETE' }); await api('/api/records', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kind:'done', title: rec.title, payload:{} }) }); loadPlan(); };
+        box.appendChild(row);
+      });
+      document.getElementById('addTask').onclick = async () => {
+        const title = document.getElementById('taskText').value.trim(); if (!title) return;
+        await api('/api/records', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kind:'task', title, payload:{} }) });
+        loadPlan();
+      };
+      document.getElementById('pomo').onclick = () => {
+        clearInterval(timer); seconds = 25 * 60;
+        timer = setInterval(() => {
+          seconds--; const m = String(Math.floor(seconds / 60)).padStart(2,'0'); const s = String(seconds % 60).padStart(2,'0');
+          const clock = document.getElementById('clock'); if (clock) clock.textContent = m + ':' + s;
+          if (seconds <= 0) { clearInterval(timer); api('/api/records', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kind:'focus', title:'25 min', payload:{ minutes:25 } }) }); alert('Pomodoro done'); }
+        }, 1000);
+      };
+    }
+    async function loadProgress() {
+      const data = await api('/api/records').catch(err => ({ error: err.message, records: [] }));
+      const records = data.records || [];
+      const quizzes = records.filter(r => r.kind === 'quiz');
+      const focus = records.filter(r => r.kind === 'focus').length * 25;
+      const done = records.filter(r => r.kind === 'done').length;
+      const scores = quizzes.map(q => (q.payload.total ? Math.round(100 * q.payload.right / q.payload.total) : 0));
+      const avg = scores.length ? Math.round(scores.reduce((a,b)=>a+b,0) / scores.length) : 0;
+      const box = document.getElementById('progress');
+      box.innerHTML = '<div class="card"><strong>Your progress</strong><p>Average quiz score: ' + avg + '%</p><p>Quizzes: ' + quizzes.length + '</p><p>Tasks finished: ' + done + '</p><p>Focus minutes logged: ' + focus + '</p><p class="muted">These numbers come only from quizzes, finished tasks, and pomodoros saved on your account.</p><p class="muted">' + (data.error || '') + '</p></div>';
+    }
+    const tools = ['notes','short-notes','exam-notes','formula-sheet','definitions','important-points','mind-map','compare','flashcards','plan','plan-30','revise','math','physics','chemistry','grammar','essay','letter','translate','vocab','comprehension','pyq','mock','answer-check','homework','cite','career','weakness','checklist'];
+    function paintTools() {
+      const box = document.getElementById('tools');
+      if (box.dataset.ready) return; box.dataset.ready = '1';
+      box.innerHTML = '<div class="card"><strong>Study tools</strong><p class="muted">Type a topic in Chat first, or type it here. Each tool asks Sarah and saves the answer in History.</p><input id="toolTopic" placeholder="Topic, sum, or your answer" /><div id="toolGrid" class="row" style="margin-top:8px"></div></div><div class="card"><strong>Calculator</strong><input id="calc" placeholder="(12+8)*2" /><p id="calcOut"></p></div><div class="card"><strong>Unit converter</strong><div class="row"><input id="unitValue" value="1" /><select id="unit"><option value="km-m">km to m</option><option value="m-cm">m to cm</option><option value="kg-g">kg to g</option><option value="c-f">C to F</option><option value="f-c">F to C</option></select><button class="ghost" id="convert" type="button">Convert</button></div><p id="unitOut"></p></div>';
+      const grid = document.getElementById('toolGrid');
+      tools.forEach(name => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.textContent = name;
+        b.onclick = async () => {
+          const topic = document.getElementById('toolTopic').value.trim() || document.getElementById('input').value.trim();
+          tab('chat'); bubble('user', name + (topic ? ': ' + topic : ''));
+          try {
+            const data = await api('/api/study', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), mode: name, topic }) });
+            if (data.chatId) chatId = data.chatId;
+            bubble('assistant', data.reply);
+            if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
+          } catch (err) { bubble('assistant', err.message); }
+        };
+        grid.appendChild(b);
+      });
+      document.getElementById('calc').oninput = (e) => {
+        const expr = e.target.value;
+        const out = document.getElementById('calcOut');
+        if (!/^[\d+\-*/().\s]+$/.test(expr)) { out.textContent = 'Only numbers and + - * / ( )'; return; }
+        try { out.textContent = String(Function('"use strict"; return (' + expr + ')')()); } catch { out.textContent = 'Cannot calculate that'; }
+      };
+      document.getElementById('convert').onclick = () => {
+        const n = Number(document.getElementById('unitValue').value);
+        const map = { 'km-m': [n * 1000, 'm'], 'm-cm': [n * 100, 'cm'], 'kg-g': [n * 1000, 'g'], 'c-f': [n * 9 / 5 + 32, 'F'], 'f-c': [(n - 32) * 5 / 9, 'C'] };
+        const [value, unit] = map[document.getElementById('unit').value];
+        document.getElementById('unitOut').textContent = value + ' ' + unit;
+      };
+    }
+    function paintSettings() {
+      const box = document.getElementById('settings');
+      box.innerHTML = '<div class="card"><strong>Settings</strong><p class="muted">These change how Sarah teaches. They are saved on your account.</p><label>Theme <select id="setTheme"><option value="dark">Dark</option><option value="light">Light</option></select></label><label>Font size <input id="setFont" type="text" value="' + (prefs.font || 16) + '" /></label><label>Teaching <select id="setStyle"><option>step</option><option>friendly</option><option>strict</option><option>socratic</option><option>motivate</option></select></label><button class="send" id="saveSettings" type="button">Save</button></div>';
+      document.getElementById('setTheme').value = prefs.theme || 'dark';
+      document.getElementById('setStyle').value = prefs.style || 'step';
+      document.getElementById('saveSettings').onclick = async () => {
+        prefs.theme = document.getElementById('setTheme').value;
+        prefs.font = Number(document.getElementById('setFont').value) || 16;
+        prefs.style = document.getElementById('setStyle').value;
+        paintModes();
+        await api('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ settings: prefs }) });
+        alert('Saved');
+      };
+    }
+    paintModes();
   </script>
 </body>
 </html>
