@@ -12,7 +12,7 @@
     button, input, select, textarea { font:inherit; color:inherit; }
     button { cursor:pointer; }
     .app { display:grid; grid-template-columns:220px 1fr; min-height:100dvh; }
-    nav { border-right:1px solid var(--line); padding:16px 12px; display:flex; flex-direction:column; gap:6px; background:var(--panel); backdrop-filter:blur(16px); }
+    nav { overflow: auto; }
     nav h1 { font-size:22px; margin:0 0 10px; }
     nav button, .dock button { border:0; background:transparent; text-align:left; border-radius:12px; min-height:42px; padding:0 12px; }
     nav button.on, .dock button.on { background:var(--text); color:var(--bg); }
@@ -50,12 +50,19 @@
   <div class="app">
     <nav id="nav">
       <h1>Sarah</h1>
-      <button type="button" data-tab="chat" class="on">Chat</button>
+      <button type="button" data-tab="home" class="on">Home</button>
+      <button type="button" data-tab="chat">Chat</button>
       <button type="button" data-tab="brain">Brain</button>
-      <button type="button" data-tab="practice">Practice</button>
-      <button type="button" data-tab="plan">Plan</button>
-      <button type="button" data-tab="progress">Progress</button>
-      <button type="button" data-tab="tools">Tools</button>
+      <button type="button" data-tab="tutor">Tutor</button>
+      <button type="button" data-tab="notes">Notes</button>
+      <button type="button" data-tab="practice">Quiz</button>
+      <button type="button" data-tab="exam">Exam</button>
+      <button type="button" data-tab="plan">Planner</button>
+      <button type="button" data-tab="lab">Lab</button>
+      <button type="button" data-tab="voice">Voice</button>
+      <button type="button" data-tab="progress">Analytics</button>
+      <button type="button" data-tab="career">Career</button>
+      <button type="button" data-tab="tools">All features</button>
       <button type="button" data-tab="settings">Settings</button>
       <button type="button" id="logout" style="margin-top:auto">Logout</button>
     </nav>
@@ -64,7 +71,8 @@
         <strong id="title">Chat</strong>
         <span class="muted" id="credit">—</span>
       </header>
-      <section id="chat" class="panel on">
+      <section id="home" class="panel on"></section>
+      <section id="chat" class="panel">
         <div class="msgs" id="msgs"><p class="muted">Ask from your notes, or use a tool. Sarah names the file when she uses it.</p></div>
         <form class="composer" id="ask">
           <div class="chips" id="modes"></div>
@@ -83,6 +91,7 @@
           <textarea id="input" placeholder="Ask Sarah"></textarea>
           <div class="row">
             <button class="send" type="submit">Send</button>
+            <button type="button" id="stop" class="ghost">Stop</button>
             <button type="button" id="again" class="ghost">Explain again</button>
             <button type="button" id="regen" class="ghost">Regenerate</button>
             <button type="button" id="speak" class="ghost">Speak last answer</button>
@@ -92,9 +101,15 @@
         </form>
       </section>
       <section id="brain" class="panel"></section>
+      <section id="tutor" class="panel"></section>
+      <section id="notes" class="panel"></section>
       <section id="practice" class="panel"></section>
+      <section id="exam" class="panel"></section>
       <section id="plan" class="panel"></section>
+      <section id="lab" class="panel"></section>
+      <section id="voice" class="panel"></section>
       <section id="progress" class="panel"></section>
+      <section id="career" class="panel"></section>
       <section id="tools" class="panel"></section>
       <section id="settings" class="panel"></section>
       <div class="dock" id="dock"></div>
@@ -128,8 +143,15 @@
       document.querySelectorAll('nav button[data-tab], .dock button').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
       document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === name));
       document.getElementById('title').textContent = name[0].toUpperCase() + name.slice(1);
+      if (name === 'home') loadHome();
       if (name === 'brain') loadBrain();
+      if (name === 'tutor') paintTutor();
+      if (name === 'notes') loadNotes();
       if (name === 'plan') loadPlan();
+      if (name === 'exam') paintExam();
+      if (name === 'lab') paintLab();
+      if (name === 'voice') paintVoice();
+      if (name === 'career') paintCareer();
       if (name === 'progress') loadProgress();
       if (name === 'practice') paintPractice();
       if (name === 'tools') paintTools();
@@ -137,10 +159,10 @@
     }
     document.getElementById('nav').onclick = (e) => { if (e.target.dataset.tab) tab(e.target.dataset.tab); };
     const dock = document.getElementById('dock');
-    ['chat','brain','practice','plan','tools','settings'].forEach(name => {
+    ['home','chat','brain','practice','plan'].forEach(name => {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.tab = name; b.textContent = name; b.onclick = () => tab(name); dock.appendChild(b);
     });
-    tab('chat');
+    tab('home');
     async function api(url, opt) {
       const res = await fetch(url, { credentials:'include', ...opt });
       const data = await res.json().catch(() => ({}));
@@ -195,17 +217,128 @@
       box.append(search, list); msgs.prepend(box);
     }
     document.getElementById('history').onclick = () => showHistory().catch(err => alert(err.message));
+    async function loadHome() {
+      const box = document.getElementById('home');
+      const data = await api('/api/home').catch(err => ({ error: err.message, files: [], chats: [], tasks: [] }));
+      box.innerHTML = '';
+      const head = document.createElement('div'); head.className = 'card';
+      head.innerHTML = '<strong></strong><p class="muted"></p>';
+      head.querySelector('strong').textContent = 'Hello, ' + (data.name || 'student');
+      head.querySelector('p').textContent = 'Quiz average ' + (data.quizAverage || 0) + '% from ' + (data.quizCount || 0) + ' saved quizzes. Focus ' + (data.focusMinutes || 0) + ' min.';
+      const actions = document.createElement('div'); actions.className = 'row';
+      [['chat','New chat'],['brain','Upload'],['practice','Quiz'],['tutor','Tutor'],['voice','Voice']].forEach(([id, label]) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = label; b.onclick = () => tab(id); actions.appendChild(b);
+      });
+      head.appendChild(actions); box.appendChild(head);
+      const files = document.createElement('div'); files.className = 'card'; files.innerHTML = '<strong>Recent Brain files</strong>';
+      (data.files || []).forEach(f => { const p = document.createElement('p'); p.textContent = f.filename; files.appendChild(p); });
+      if (!(data.files || []).length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No files yet.'; files.appendChild(p); }
+      const chats = document.createElement('div'); chats.className = 'card'; chats.innerHTML = '<strong>Recent chats</strong>';
+      (data.chats || []).forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = c.title || 'Chat'; b.onclick = () => { tab('chat'); openChat(c.id); }; chats.appendChild(b); });
+      if (!(data.chats || []).length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'No chats yet.'; chats.appendChild(p); }
+      box.append(files, chats);
+      if (data.warnings && data.warnings.length) { const w = document.createElement('p'); w.className = 'muted'; w.textContent = data.warnings.join(' '); box.appendChild(w); }
+    }
+    function paintTutor() {
+      const box = document.getElementById('tutor');
+      if (box.dataset.ready) return; box.dataset.ready = '1';
+      box.innerHTML = '<div class="card"><strong>AI Tutor</strong><p class="muted">Uses your Brain and the language, level, and style selected in Chat.</p><input id="tutorTopic" placeholder="Subject, chapter, or doubt" /><button class="send" id="teach" type="button" style="margin-top:8px">Teach this</button></div>';
+      document.getElementById('teach').onclick = () => { document.getElementById('input').value = document.getElementById('tutorTopic').value; runFeature({ kind:'run', name:'Teach', detail:'Teach this topic step by step from the student Brain. Check understanding with one question.', n:0 }); };
+    }
+    async function loadNotes() {
+      const box = document.getElementById('notes');
+      const data = await api('/api/records?kind=note').catch(err => ({ error: err.message, records: [] }));
+      box.innerHTML = '<div class="card"><strong>Notes</strong><input id="noteTopic" placeholder="Chapter or topic" /><div class="row" style="margin-top:8px"><button class="send" id="makeNote" type="button">Make notes</button></div><p class="muted">' + (data.error || '') + '</p></div>';
+      (data.records || []).forEach(rec => { const card = document.createElement('div'); card.className = 'card'; const title = document.createElement('strong'); title.textContent = rec.title; const body = document.createElement('p'); body.textContent = (rec.payload && rec.payload.text) || ''; card.append(title, body); box.appendChild(card); });
+      document.getElementById('makeNote').onclick = async () => {
+        document.getElementById('input').value = document.getElementById('noteTopic').value;
+        tab('chat');
+        await runFeature({ kind:'run', name:'Notes', detail:'Make clear study notes with headings and a recap. Tell the student the notes are in this chat and can be copied.', n:0 });
+      };
+    }
+    function paintExam() {
+      const box = document.getElementById('exam');
+      if (box.dataset.ready) return; box.dataset.ready = '1';
+      box.innerHTML = '<div class="card"><strong>Exam</strong><p class="muted">Countdown uses the date you save. Plans and mocks come from your Brain, not from an official paper bank.</p><input id="examDate" type="date" /><button class="ghost" id="saveExam" type="button">Save exam date</button><p id="examLeft"></p><button class="send" id="weekPlan" type="button">7-day revision</button> <button class="ghost" id="goQuiz" type="button">Start quiz</button></div>';
+      document.getElementById('saveExam').onclick = async () => {
+        prefs.examDate = document.getElementById('examDate').value;
+        await api('/api/settings', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ settings: prefs }) });
+        const left = prefs.examDate ? Math.ceil((new Date(prefs.examDate) - new Date()) / 86400000) : '';
+        document.getElementById('examLeft').textContent = left === '' ? '' : left + ' days left';
+      };
+      document.getElementById('weekPlan').onclick = () => runFeature({ kind:'run', name:'7-day revision', detail:'Make a 7-day revision plan from the Brain.', n:0 });
+      document.getElementById('goQuiz').onclick = () => tab('practice');
+    }
+    function paintLab() {
+      const box = document.getElementById('lab');
+      if (box.dataset.ready) return; box.dataset.ready = '1';
+      const elements = [['H',1],['He',2],['Li',3],['C',6],['N',7],['O',8],['Na',11],['Mg',12],['Al',13],['Si',14],['P',15],['S',16],['Cl',17],['K',19],['Ca',20],['Fe',26],['Cu',29],['Zn',30]];
+      box.innerHTML = '<div class="card"><strong>Math and science</strong><p class="muted">The calculator does the arithmetic. Sarah explains the method. She is not a certified equation solver.</p><input id="labExpr" placeholder="(12+8)*2" /><p id="labOut"></p><input id="labProblem" placeholder="Physics, chemistry, or math problem" /><button class="send" id="solveLab" type="button">Solve steps</button><p class="muted">' + elements.map(e => e[0] + ' ' + e[1]).join(' · ') + '</p></div>';
+      document.getElementById('labExpr').oninput = (e) => {
+        const expr = e.target.value;
+        const out = document.getElementById('labOut');
+        if (!/^[\d+\-*/().\s]+$/.test(expr)) { out.textContent = 'Only numbers and + - * / ( )'; return; }
+        try { out.textContent = String(Function('"use strict"; return (' + expr + ')')()); } catch { out.textContent = 'Cannot calculate that'; }
+      };
+      document.getElementById('solveLab').onclick = () => { document.getElementById('input').value = document.getElementById('labProblem').value; runFeature({ kind:'run', name:'Science solve', detail:'Solve with formula, substitution, units, and a clear final answer. Do not skip the working.', n:0 }); };
+    }
+    function paintVoice() {
+      const box = document.getElementById('voice');
+      if (box.dataset.ready) return; box.dataset.ready = '1';
+      box.innerHTML = '<div class="card"><strong>Voice tutor</strong><p class="muted">Uses this phone or browser speech engine. Uploaded audio files are not transcribed.</p><button class="send" id="voiceAsk" type="button">Speak a question</button></div>';
+      document.getElementById('voiceAsk').onclick = () => {
+        const Recog = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Recog) return alert('Voice input is not available on this browser.');
+        const rec = new Recog();
+        rec.lang = prefs.language === 'hi' || prefs.language === 'hinglish' ? 'hi-IN' : prefs.language === 'odia' ? 'or-IN' : 'en-IN';
+        rec.onresult = (e) => { tab('chat'); sendText(e.results[0][0].transcript); };
+        rec.start();
+      };
+    }
+    function paintCareer() {
+      const box = document.getElementById('career');
+      if (box.dataset.ready) return; box.dataset.ready = '1';
+      box.innerHTML = '<div class="card"><strong>Career</strong><p class="muted">This is guidance from Sarah, not an official college or scholarship database.</p><input id="careerGoal" placeholder="Goal, exam, or course" /><button class="send" id="careerGo" type="button" style="margin-top:8px">Make a 6-month path</button></div>';
+      document.getElementById('careerGo').onclick = () => { document.getElementById('input').value = document.getElementById('careerGoal').value; runFeature({ kind:'run', name:'Career path', detail:'Give a practical next-6-months path. Do not invent official cutoffs or scholarship amounts.', n:0 }); };
+    }
+    let stopCtrl = null;
     async function sendText(text) {
       if (!text || busy) return;
       busy = true; lastUser = text; bubble('user', text);
+      const el = document.createElement('div');
+      el.className = 'bubble assistant';
+      msgs.appendChild(el);
+      stopCtrl = new AbortController();
       try {
-        const data = await api('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), message: text }) });
-        if (data.chatId) chatId = data.chatId;
-        bubble('assistant', data.reply + (data.historyError ? '\n\n' + data.historyError : ''));
-        if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
-      } catch (err) { bubble('assistant', err.message); }
-      busy = false;
+        const res = await fetch('/api/chat/stream', { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), message: text }), signal: stopCtrl.signal });
+        if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || 'Request failed'); }
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const parts = buf.split('\n\n');
+          buf = parts.pop();
+          for (const part of parts) {
+            const line = part.split('\n').find(l => l.startsWith('data: '));
+            if (!line) continue;
+            const data = JSON.parse(line.slice(6));
+            if (data.text) { el.textContent += data.text; msgs.scrollTop = msgs.scrollHeight; }
+            if (data.chatId) chatId = data.chatId;
+            if (data.historyError) el.textContent += '\n\n' + data.historyError;
+            if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
+            if (data.error) el.textContent += '\n' + data.error;
+          }
+        }
+        if (!el.textContent) el.textContent = 'No reply.';
+      } catch (err) {
+        el.textContent = err.name === 'AbortError' ? (el.textContent || 'Stopped.') : err.message;
+      }
+      busy = false; stopCtrl = null;
     }
+    document.getElementById('stop').onclick = () => { if (stopCtrl) stopCtrl.abort(); };
     document.getElementById('ask').onsubmit = (e) => { e.preventDefault(); const box = document.getElementById('input'); const text = box.value.trim(); box.value = ''; sendText(text); };
     document.getElementById('again').onclick = () => sendText('Explain that again in a different way. ' + lastUser);
     document.getElementById('regen').onclick = () => sendText(lastUser);
@@ -368,6 +501,7 @@
         const data = await api('/api/study', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), mode: 'run', instruction, topic }) });
         if (data.chatId) chatId = data.chatId;
         bubble('assistant', data.reply + (data.historyError ? '\n\n' + data.historyError : ''));
+        if (feature.name === 'Notes') await api('/api/records', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ kind:'note', title: topic || 'Notes', payload: { text: data.reply.slice(0, 4000) } }) });
         if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
       } catch (err) { bubble('assistant', err.message); }
     }

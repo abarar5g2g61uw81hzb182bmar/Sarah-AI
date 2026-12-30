@@ -52,6 +52,18 @@ app.use(session({
   }
 }));
 
+const hits = new Map();
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health' || req.method === 'GET') return next();
+  const key = String((req.session && req.session.user && req.session.user.id) || req.ip || 'guest') + req.path;
+  const now = Date.now();
+  const recent = (hits.get(key) || []).filter((time) => now - time < 60000);
+  if (recent.length >= 30) return res.status(429).json({ error: 'Too many requests. Wait a minute.' });
+  recent.push(now);
+  hits.set(key, recent);
+  next();
+});
+
 const CREDIT_UNITS = 100;
 const MODELS = new Set(['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-6', 'claude-fable-5-2']);
 
@@ -98,19 +110,37 @@ async function askClaude(model, system, messages, maxTokens) {
   return { reply, usage: response.usage };
 }
 
-async function brainContext(userId) {
+async function brainContext(userId, query) {
+  const words = String(query || '').toLowerCase().split(/[^a-z0-9\u0900-\u097f]+/).filter((w) => w.length > 3).slice(0, 8);
+  if (words.length) {
+    const { data, error } = await supabaseAdmin.from('brain_chunks').select('filename, content').eq('user_id', userId).order('created_at', { ascending: false }).limit(80);
+    if (!error && data && data.length) {
+      const ranked = data.map((chunk) => ({
+        ...chunk,
+        score: words.reduce((sum, word) => sum + (String(chunk.content || '').toLowerCase().includes(word) ? 1 : 0), 0)
+      })).filter((chunk) => chunk.score > 0).sort((a, b) => b.score - a.score).slice(0, 6);
+      if (ranked.length) {
+        return { text: ranked.map((chunk) => '--- ' + chunk.filename + ' ---\n' + chunk.content).join('\n\n'), warning: '' };
+      }
+    }
+  }
   const { data, error } = await supabaseAdmin
     .from('brain_files')
     .select('filename, extracted_text')
     .eq('user_id', userId)
     .not('extracted_text', 'is', null)
     .order('created_at', { ascending: false })
-    .limit(8);
+    .limit(6);
   if (error) return { text: '', warning: dbError(error) };
-  const text = (data || [])
-    .map((f) => `--- File: ${f.filename} ---\n${(f.extracted_text || '').slice(0, 3500)}`)
-    .join('\n\n');
+  const text = (data || []).map((f) => '--- File: ' + f.filename + ' ---\n' + (f.extracted_text || '').slice(0, 1800)).join('\n\n');
   return { text, warning: '' };
+}
+
+function splitChunks(text) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  const chunks = [];
+  for (let i = 0; i < clean.length && chunks.length < 24; i += 1100) chunks.push(clean.slice(i, i + 1200));
+  return chunks.filter(Boolean);
 }
 
 async function saveExchange(userId, chatId, title, userText, reply) {
@@ -181,15 +211,18 @@ async function readImage(file, model) {
 }
 
 async function storeBrain(userId, filename, mimetype, size, fileType, text) {
-  const { error } = await supabaseAdmin.from('brain_files').insert({
+  const { data, error } = await supabaseAdmin.from('brain_files').insert({
     user_id: userId,
     filename,
     mimetype,
     size,
     extracted_text: text || '',
     file_type: fileType
-  });
+  }).select('id').single();
   if (error) throw new Error(dbError(error));
+  const chunks = splitChunks(text).map((content, chunk_index) => ({ user_id: userId, file_id: data.id, filename, chunk_index, content }));
+  if (chunks.length) await supabaseAdmin.from('brain_chunks').insert(chunks);
+  return data.id;
 }
 
 async function ingest(userId, file, model) {
@@ -416,7 +449,7 @@ app.post('/api/study', async (req, res) => {
     if (!mode) return res.status(400).json({ error: 'Unknown study tool' });
     const topic = String(req.body.topic || '').slice(0, 4000);
     const brainOnly = req.body.knowledge === 'brain';
-    const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id);
+    const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id, topic);
     const guide = mode === 'run' ? custom : TOOLS[mode];
     const userText = topic ? mode + ': ' + topic : mode + ' from my Brain';
     const system = [
@@ -443,7 +476,7 @@ app.post('/api/quiz', async (req, res) => {
     if (!user) return;
     const topic = String(req.body.topic || 'my uploaded notes').slice(0, 500);
     const count = Math.min(10, Math.max(3, Number(req.body.count) || 5));
-    const brain = await brainContext(user.id);
+    const brain = await brainContext(user.id, topic);
     const system = 'Return only JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"why":""}]}. Exactly ' + count + ' MCQs. answer is the index 0-3.\n\n' + (brain.text || 'No Brain files.');
     const result = await askClaude(modelOf(req.body.model), system, [{ role: 'user', content: topic }], 2200);
     let quiz = null;
@@ -521,8 +554,17 @@ app.get('/api/brain/:id', async (req, res) => {
 
 app.patch('/api/brain/:id', async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
-  const text = String(req.body.extracted_text || '').slice(0, 40000);
-  const { error } = await supabaseAdmin.from('brain_files').update({ extracted_text: text }).eq('id', req.params.id).eq('user_id', req.session.user.id);
+  const text = String(req.body.extracted_text ?? '');
+  const patch = {};
+  if (req.body.extracted_text != null) patch.extracted_text = text.slice(0, 40000);
+  if (req.body.filename) patch.filename = String(req.body.filename).slice(0, 180);
+  if (req.body.subject != null) patch.subject = String(req.body.subject).slice(0, 80);
+  if (!Object.keys(patch).length) return res.status(400).json({ error: 'Nothing to update' });
+  let { error } = await supabaseAdmin.from('brain_files').update(patch).eq('id', req.params.id).eq('user_id', req.session.user.id);
+  if (error && patch.subject != null && /subject/i.test(error.message)) {
+    delete patch.subject;
+    ({ error } = await supabaseAdmin.from('brain_files').update(patch).eq('id', req.params.id).eq('user_id', req.session.user.id));
+  }
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ success: true });
 });
@@ -540,7 +582,7 @@ app.post('/api/youtube', async (req, res) => {
     const tracks = JSON.parse(match[1].replace(/\\u0026/g, '&'));
     const track = tracks.find((t) => t.languageCode === 'en') || tracks[0];
     const xml = await (await fetch(track.baseUrl, { signal: AbortSignal.timeout(10000) })).text();
-    const text = [...xml.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)].map((m) => m[1].replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/&#39;/g, "'").replace(/"/g, '"')).join(' ').replace(/\s+/g, ' ').trim().slice(0, 20000);
+    const text = [...xml.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/g)].map((m) => m[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&#39;/g, "'").replace(/&quot;/g, '"')).join(' ').replace(/\s+/g, ' ').trim().slice(0, 20000);
     if (text.length < 40) return res.status(404).json({ error: 'Captions were empty.' });
     await storeBrain(user.id, 'YouTube ' + id[1], 'text/plain', text.length, 'youtube', text);
     res.json({ success: true, file: { name: 'YouTube ' + id[1], type: 'youtube' } });
@@ -556,7 +598,7 @@ app.post('/api/chat', async (req, res) => {
     const message = String(req.body.message || '').trim();
     if (!message) return res.status(400).json({ error: 'Message required' });
     const brainOnly = req.body.knowledge === 'brain';
-    const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id);
+    const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id, message);
     let previous = [];
     if (req.body.chatId) {
       const { data } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.body.chatId).order('created_at');
@@ -575,6 +617,82 @@ app.post('/api/chat', async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err.message || 'Something went wrong' });
+  }
+});
+
+app.get('/api/health', (req, res) => res.json({ ok: true, service: 'sarah-mam' }));
+
+app.get('/api/home', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const userId = req.session.user.id;
+  const [files, chats, records] = await Promise.all([
+    supabaseAdmin.from('brain_files').select('id, filename, file_type, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(6),
+    supabaseAdmin.from('chats').select('id, title, updated_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(6),
+    supabaseAdmin.from('study_records').select('kind, title, payload, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(80)
+  ]);
+  const rows = records.data || [];
+  const quizzes = rows.filter((row) => row.kind === 'quiz' && row.payload && row.payload.total);
+  const avg = quizzes.length ? Math.round(quizzes.reduce((sum, row) => sum + (100 * row.payload.right / row.payload.total), 0) / quizzes.length) : 0;
+  res.json({
+    name: req.session.user.fullName || req.session.user.email,
+    files: files.data || [],
+    chats: chats.data || [],
+    tasks: rows.filter((row) => row.kind === 'task').slice(0, 5),
+    quizAverage: avg,
+    quizCount: quizzes.length,
+    focusMinutes: rows.filter((row) => row.kind === 'focus').length * 25,
+    warnings: [files.error, chats.error, records.error].filter(Boolean).map(dbError)
+  });
+});
+
+app.delete('/api/chats/:id', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  const { error } = await supabaseAdmin.from('chats').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
+  if (error) return res.status(500).json({ error: dbError(error) });
+  res.json({ success: true });
+});
+
+app.post('/api/chat/stream', async (req, res) => {
+  const user = requireUser(req, res);
+  if (!user) return;
+  const message = String(req.body.message || '').trim();
+  if (!message) return res.status(400).json({ error: 'Message required' });
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  const send = (payload) => res.write('data: ' + JSON.stringify(payload) + '\n\n');
+  try {
+    const brainOnly = req.body.knowledge === 'brain';
+    const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id, message);
+    let previous = [];
+    if (req.body.chatId) {
+      const { data } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.body.chatId).order('created_at');
+      previous = (data || []).slice(-12).map((row) => ({ role: row.role, content: row.content }));
+    }
+    const system = [
+      'You are Sarah Mam, a personal study tutor.',
+      tutorRules(req.body),
+      brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
+      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.'
+    ].join('\n\n');
+    const stream = anthropic.messages.stream({
+      model: modelOf(req.body.model),
+      max_tokens: bodyTokens(req.body.length),
+      system,
+      messages: [...previous, { role: 'user', content: message }]
+    });
+    req.on('close', () => { try { stream.abort(); } catch (err) { /* client stopped */ } });
+    stream.on('text', (text) => send({ text }));
+    const finalMessage = await stream.finalMessage();
+    const reply = finalMessage.content.filter((block) => block.type === 'text').map((block) => block.text).join('\n');
+    const saved = await saveExchange(user.id, req.body.chatId || null, message, message, reply);
+    const credit_percent = await charge(req, finalMessage.usage);
+    send({ done: true, chatId: saved.id, historyError: saved.warning || brain.warning || '', credit_percent });
+    res.end();
+  } catch (err) {
+    if (!res.headersSent) return res.status(500).json({ error: err.message || 'Something went wrong' });
+    send({ error: err.message || 'Sarah stopped.' });
+    res.end();
   }
 });
 

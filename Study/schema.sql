@@ -82,4 +82,24 @@ create policy "Users manage own study records" on public.study_records
 create policy "Users manage own study settings" on public.study_settings
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+alter table public.brain_files add column if not exists subject text;
+alter table public.brain_files add column if not exists status text default 'ready';
+
+create table if not exists public.brain_chunks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  file_id uuid references public.brain_files(id) on delete cascade,
+  filename text,
+  chunk_index integer,
+  content text not null,
+  created_at timestamptz default now()
+);
+
+grant all on table public.brain_chunks to service_role;
+grant select, insert, update, delete on table public.brain_chunks to authenticated;
+alter table public.brain_chunks enable row level security;
+drop policy if exists "Users manage own brain chunks" on public.brain_chunks;
+create policy "Users manage own brain chunks" on public.brain_chunks
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
 notify pgrst, 'reload schema';
