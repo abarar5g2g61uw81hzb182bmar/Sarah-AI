@@ -106,8 +106,62 @@
     body.still * { animation:none !important; transition:none !important; }
     body.dyslexia { font-family:"Comic Sans MS", "Chalkboard SE", sans-serif; }
   </style>
+  <style id="soft">
+    :root { --bg:#f3eefb; --text:#1c1a24; --muted:#8b86a0; --line:rgba(90,70,140,.12); --panel:rgba(255,255,255,.72); --ink:#fff; }
+    body { background:radial-gradient(900px 500px at 50% 18%, #ffffff, transparent 55%), linear-gradient(180deg, #f7f4fd, #e7e2f6 70%, #efeaf8); color:var(--text); }
+    main { background:transparent; }
+    .side { background:rgba(255,255,255,.78); backdrop-filter:blur(22px); color:#1c1a24; }
+    .side-nav button, .footbtn, .credit-pill { color:#2a2640; }
+    .newchat { background:#241f33; color:#fff; }
+    .top { padding:18px 18px 0; }
+    .mbrand, .top #bell, .top #profileTop, .pills { display:none; }
+    .side .pills { display:flex; padding:0 4px 8px; }
+    #chatTitle { display:none; margin:0 auto; font-size:15px; font-weight:650; letter-spacing:-.2px; }
+    body.chatting #chatTitle { display:block; }
+    .menu-btn { display:grid !important; width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,.8); border:1px solid rgba(255,255,255,.9); box-shadow:0 8px 20px rgba(120,100,180,.12), inset 0 1px 0 #fff; }
+    .hero { padding:8vh 28px 0; }
+    .kicker { max-width:260px; margin:0 auto; color:#908ba3; font-size:13px; line-height:1.45; }
+    .hero h2 { font-size:clamp(32px, 8vw, 44px); line-height:1.05; font-weight:720; letter-spacing:-1.2px; max-width:320px; margin:14px auto 0; color:#1a1724; }
+    .orb { width:min(230px, 62vw); height:min(230px, 62vw); margin:28px auto 0; border-radius:50%; position:relative;
+      background:
+        radial-gradient(circle at 32% 28%, rgba(255,255,255,.95), transparent 26%),
+        radial-gradient(circle at 72% 74%, rgba(90,140,255,.45), transparent 42%),
+        radial-gradient(circle at 40% 62%, #f7b7ff 0%, #9ec8ff 48%, #d7c6ff 78%);
+      box-shadow:inset -22px -26px 40px rgba(110,80,190,.28), inset 14px 16px 26px rgba(255,255,255,.7), 0 28px 50px rgba(170,140,230,.38);
+      animation:floaty 4.8s ease-in-out infinite;
+    }
+    .orb:after { content:""; position:absolute; inset:12% 18% auto auto; width:28%; height:16%; border-radius:50%; background:rgba(255,255,255,.75); filter:blur(1px); transform:rotate(-24deg); }
+    @keyframes floaty { 50% { transform:translateY(-10px) scale(1.02); } }
+    .msgs { padding:18px 18px 8px; }
+    .bubble { border:0; background:rgba(255,255,255,.86); color:#241f33; box-shadow:0 10px 24px rgba(120,100,170,.08); border-radius:22px; }
+    .bubble.user { background:#f7f5fb; color:#2a2640; border-radius:22px 22px 8px 22px; }
+    .bubble.assistant { margin-left:40px; border-radius:8px 22px 22px 22px; }
+    .bubble.assistant:before { content:""; position:absolute; }
+    .bubble.assistant { position:relative; }
+    .bubble.assistant:before { width:30px; height:30px; left:-40px; top:0; border-radius:50%;
+      background:radial-gradient(circle at 30% 30%, #fff, #d7b6ff 40%, #8eb6ff); box-shadow:0 6px 14px rgba(150,120,210,.3); }
+    .composer { background:rgba(255,255,255,.78); border:1px solid rgba(255,255,255,.95); border-radius:28px; box-shadow:0 16px 40px rgba(140,120,190,.16), inset 0 1px 0 #fff; backdrop-filter:blur(16px); }
+    .composer textarea { color:#241f33; }
+    .composer textarea::placeholder { color:#b0abbd; }
+    .tbtn { background:transparent; border:0; color:#8a849c; min-width:36px; }
+    .send { background:linear-gradient(180deg, #6d5cff, #8a4dff); color:#fff; box-shadow:0 8px 16px rgba(110,80,255,.35); }
+    .tbtn:active, .send:active, .round:active, .newchat:active, .side-nav button:active { transform:scale(.94); }
+    .panel { color:#241f33; }
+    .card { background:rgba(255,255,255,.8); }
+    @media (min-width: 861px) {
+      .side { position:fixed; z-index:40; transform:translateX(-105%); transition:transform .28s ease; }
+      .side.open { transform:none; }
+      .scrim.show { display:block; position:fixed; inset:0; background:rgba(40,30,70,.18); z-index:30; }
+      main { max-width:520px; margin:0 auto; min-height:100dvh; }
+      .app { background:linear-gradient(180deg, #efeaf8, #e4def4); }
+    }
+    @media (prefers-reduced-motion: reduce) { .orb { animation:none; } }
+    body.night { --bg:#090909; --text:#f4f2ee; --muted:#a39e94; --panel:rgba(255,255,255,.06); }
+    body.night, body.night main { background:#090909; color:var(--text); }
+    body.night .composer, body.night .bubble, body.night .side, body.night .card { background:#161616; color:#f4f2ee; }
+  </style>
 </head>
-<body>
+<body class="light">
   <div class="app">
     <aside class="side" id="nav">
       <div class="brand">
@@ -138,9 +192,10 @@
     <div class="scrim" id="scrim"></div>
     <main>
       <header class="top">
-        <button type="button" class="round menu-btn" id="menuBtn" aria-label="Menu">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <button type="button" class="round menu-btn" id="menuBtn" aria-label="Home">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11.5 12 5l8 6.5"/><path d="M7 10.5V19h10v-8.5"/></svg>
         </button>
+        <strong id="chatTitle">Chat in progress</strong>
         <div class="mbrand">
           <span class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11.5V16c0 .8 2.7 2.5 6 2.5s6-1.7 6-2.5v-4.5"/></svg></span>
           <div><strong>Sarah</strong><small>Your Personal Study Companion</small></div>
@@ -173,10 +228,9 @@
       </header>
       <section id="chat" class="panel">
         <div class="hero" id="hero">
-          <div class="glow"></div>
-          <div class="cap"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11.5V16c0 .8 2.7 2.5 6 2.5s6-1.7 6-2.5v-4.5"/></svg></div>
-          <h2 id="hello">Hello</h2>
-          <span class="dash"></span>
+          <p class="kicker" id="who">Just type your question and get expert AI-driven answers in seconds.</p>
+          <h2 id="hello">What can I do for you today?</h2>
+          <div class="orb" aria-hidden="true"></div>
         </div>
         <div class="msgs" id="msgs"></div>
         <form class="composer" id="ask">
@@ -194,7 +248,7 @@
               <option value="odia">Odia</option>
             </select>
           </div>
-          <textarea id="input" rows="1" placeholder="Ask anything about your studies..."></textarea>
+          <textarea id="input" rows="1" placeholder="What are you looking for?"></textarea>
           <div class="toolrow">
             <button type="button" class="tbtn" id="plusBtn" aria-label="More">+ </button>
             <button type="button" class="tbtn" id="uploadBtn" aria-label="Upload"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12.5V17a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-4.5"/><path d="M12 16V4M8 8l4-4 4 4"/></svg><span class="lbl">Upload</span></button>
@@ -262,7 +316,8 @@
     });
     function paintModes() {
       [...modeBox.children].forEach(b => b.classList.toggle('on', prefs[b.dataset.key] === b.dataset.value));
-      document.body.classList.toggle('light', prefs.theme === 'light');
+      document.body.classList.toggle('light', prefs.theme !== 'dark');
+      document.body.classList.toggle('night', prefs.theme === 'dark');
       document.body.style.fontSize = (prefs.font || 16) + 'px';
     }
     function tab(name) {
@@ -310,8 +365,16 @@
       return data;
     }
     function showThread() {
+      document.body.classList.add('chatting');
       document.getElementById('hero').classList.add('hide');
       msgs.classList.add('show');
+    }
+    function remember() {
+      const bubbles = [...msgs.querySelectorAll('.bubble')].filter(el => !el.closest('#hist')).map(el => ({
+        role: el.classList.contains('user') ? 'user' : 'assistant',
+        text: el.textContent
+      }));
+      localStorage.setItem('sarah-open', JSON.stringify({ chatId, bubbles }));
     }
     function bubble(role, text) {
       showThread();
@@ -329,28 +392,46 @@
         const me = await api('/api/me');
         document.getElementById('credit').textContent = (me.user.credit_percent || 0) + '% used';
         const who = me.user.fullName || (me.user.email || '').split('@')[0] || 'there';
-        document.getElementById('hello').textContent = 'Hello, ' + who;
+        const whoEl = document.getElementById('who');
+        if (whoEl) whoEl.textContent = who + ', just type your question and get an answer in seconds.';
         const saved = await api('/api/settings').catch(() => ({ settings:{} }));
         Object.assign(prefs, saved.settings || {});
+        if (!saved.settings || !saved.settings.theme) prefs.theme = 'light';
         paintModes();
+        document.body.classList.toggle('night', prefs.theme === 'dark');
         const lang = document.getElementById('langPick');
         if (lang && prefs.language) lang.value = prefs.language;
         document.getElementById('brainToggle').checked = prefs.knowledge !== 'off';
+        const side = document.querySelector('.side-nav');
+        const pills = document.querySelector('.pills');
+        if (side && pills) side.parentNode.insertBefore(pills, side);
+        const cached = JSON.parse(localStorage.getItem('sarah-open') || 'null');
+        if (cached && cached.chatId && cached.bubbles && cached.bubbles.length) {
+          chatId = cached.chatId;
+          cached.bubbles.forEach(m => bubble(m.role, m.text));
+          openChat(cached.chatId).catch(() => {});
+        }
       } catch { location.href = '/login'; }
     }
     boot();
-    document.getElementById('logout').onclick = async () => { await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/login'; };
-    document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; msgs.innerHTML = ''; msgs.classList.remove('show'); document.getElementById('hero').classList.remove('hide'); tab('chat'); closeMenu(); };
+    document.getElementById('logout').onclick = async () => { localStorage.removeItem('sarah-open'); localStorage.removeItem('sarah-chats'); await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/login'; };
+    document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; localStorage.removeItem('sarah-open'); msgs.innerHTML = ''; msgs.classList.remove('show'); document.body.classList.remove('chatting'); document.getElementById('hero').classList.remove('hide'); tab('chat'); closeMenu(); };
     async function openChat(id) {
       const data = await api('/api/chats/' + id);
       chatId = id;
       msgs.innerHTML = '';
       (data.messages || []).forEach(m => bubble(m.role === 'user' ? 'user' : 'assistant', m.content));
       if (!(data.messages || []).length) { msgs.classList.remove('show'); document.getElementById('hero').classList.remove('hide'); }
-      tab('chat'); closeMenu();
+      tab('chat'); closeMenu(); remember();
     }
     async function showHistory() {
-      const data = await api('/api/chats');
+      let data;
+      try {
+        data = await api('/api/chats');
+        localStorage.setItem('sarah-chats', JSON.stringify(data.chats || []));
+      } catch (err) {
+        data = { chats: JSON.parse(localStorage.getItem('sarah-chats') || '[]'), error: err.message };
+      }
       const old = document.getElementById('hist'); if (old) old.remove();
       const box = document.createElement('div'); box.id = 'hist'; box.className = 'card';
       const search = document.createElement('input'); search.placeholder = 'Search chats';
@@ -491,7 +572,7 @@
       } catch (err) {
         el.textContent = err.name === 'AbortError' ? (el.textContent || 'Stopped.') : err.message;
       }
-      busy = false; document.body.classList.remove('busy'); stopCtrl = null;
+      busy = false; document.body.classList.remove('busy'); stopCtrl = null; remember();
     }
     document.getElementById('stop').onclick = () => { if (stopCtrl) stopCtrl.abort(); };
     document.getElementById('ask').onsubmit = (e) => { e.preventDefault(); const box = document.getElementById('input'); const text = box.value.trim(); box.value = ''; sendText(text); };

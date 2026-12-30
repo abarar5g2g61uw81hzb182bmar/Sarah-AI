@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const session = require('express-session');
+const crypto = require('crypto');
 const multer = require('multer');
 const pdfParse = require('pdf-parse');
 const mammoth = require('mammoth');
@@ -45,12 +46,70 @@ app.use(session({
   saveUninitialized: false,
   proxy: true,
   cookie: {
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge: 30 * 24 * 60 * 60 * 1000,
     httpOnly: true,
     secure: !!isProduction,
-    sameSite: isProduction ? 'none' : 'lax'
+    sameSite: 'lax'
   }
 }));
+
+const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'sarah-mam-secret';
+
+function sealUser(user) {
+  const body = Buffer.from(JSON.stringify({
+    id: user.id,
+    email: user.email || '',
+    fullName: user.fullName || '',
+    exp: Date.now() + 30 * 24 * 60 * 60 * 1000
+  })).toString('base64url');
+  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(body).digest('base64url');
+  return body + '.' + sig;
+}
+
+function openUser(token) {
+  if (!token || !token.includes('.')) return null;
+  const [body, sig] = token.split('.');
+  const expect = crypto.createHmac('sha256', TOKEN_SECRET).update(body).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expect);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(body, 'base64url').toString());
+    if (!data.id || data.exp < Date.now()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function readCookie(req, name) {
+  const raw = req.headers.cookie || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i === -1) continue;
+    if (part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+  }
+  return '';
+}
+
+function setUserCookie(res, user) {
+  res.cookie('sarah', sealUser(user), {
+    httpOnly: true,
+    secure: !!isProduction,
+    sameSite: 'lax',
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: '/'
+  });
+}
+
+app.use((req, res, next) => {
+  if (req.path === '/' || req.path.endsWith('.html') || req.path.endsWith('.js')) res.set('Cache-Control', 'no-store');
+  if (!req.session.user) {
+    const saved = openUser(readCookie(req, 'sarah'));
+    if (saved) req.session.user = { id: saved.id, email: saved.email, fullName: saved.fullName, credit_used: 0 };
+  }
+  next();
+});
 
 const hits = new Map();
 app.use('/api', (req, res, next) => {
@@ -267,6 +326,7 @@ app.post('/api/signup', async (req, res) => {
         id: data.user.id, email: data.user.email, full_name: fullName, status: 'approved', role: 'user', credit_used: 0
       });
       req.session.user = { id: data.user.id, email: data.user.email, fullName, credit_used: 0 };
+      setUserCookie(res, req.session.user);
     }
     res.json({ success: true, user: req.session.user });
   } catch (err) {
@@ -286,6 +346,7 @@ app.post('/api/login', async (req, res) => {
       fullName: profile?.full_name || '',
       credit_used: profile?.credit_used || 0
     };
+    setUserCookie(res, req.session.user);
     res.json({ success: true, user: req.session.user });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -293,6 +354,7 @@ app.post('/api/login', async (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
+  res.clearCookie('sarah', { path: '/' });
   req.session.destroy(() => res.json({ success: true }));
 });
 
@@ -302,6 +364,7 @@ app.get('/api/me', async (req, res) => {
   const credit_used = profile?.credit_used || 0;
   req.session.user.credit_used = credit_used;
   req.session.user.fullName = profile?.full_name || req.session.user.fullName;
+  setUserCookie(res, req.session.user);
   res.json({
     user: { ...req.session.user, credit_percent: Math.min(100, Math.round((credit_used / CREDIT_UNITS) * 100)) }
   });
