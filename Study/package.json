@@ -1,6 +1,6 @@
 {
   "name": "sarah-mam",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Sarah Mam - Premium Study AI",
   "main": "server.js",
   "scripts": {
@@ -14,7 +14,10 @@
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "express-session": "^1.18.1",
+    "jszip": "^3.10.1",
+    "mammoth": "^1.8.0",
     "multer": "^1.4.5-lts.1",
-    "pdf-parse": "^1.1.1"
+    "pdf-parse": "^1.1.1",
+    "xlsx": "^0.18.5"
   }
 }
