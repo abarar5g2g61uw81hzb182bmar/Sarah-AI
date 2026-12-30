@@ -24,13 +24,25 @@
     .msgs { flex:1; overflow:auto; padding:18px 16px 8px; display:flex; flex-direction:column; gap:10px; }
     .bubble { max-width:min(720px, 92%); white-space:pre-wrap; padding:12px 14px; border-radius:18px; background:var(--panel); border:1px solid var(--line); }
     .bubble.user { align-self:flex-end; background:var(--text); color:var(--bg); }
-    .composer { border-top:1px solid var(--line); padding:10px; display:flex; flex-direction:column; gap:8px; }
+    .composer { position:sticky; bottom:0; border:0; padding:8px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:8px; background:linear-gradient(transparent, var(--bg) 30%); }
     .row, .chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
     .chips button, .tool, .ghost { border:1px solid var(--line); background:var(--panel); border-radius:999px; min-height:36px; padding:0 12px; }
     .chips button.on { background:var(--text); color:var(--bg); }
     textarea, input[type="text"], input[type="url"], select { width:100%; border:1px solid var(--line); background:transparent; border-radius:14px; padding:10px 12px; }
-    textarea { min-height:52px; resize:vertical; }
+    textarea { min-height:44px; resize:none; }
     .send { border:0; border-radius:14px; min-height:44px; padding:0 16px; background:var(--text); color:var(--bg); }
+    .head-actions { display:flex; align-items:center; gap:6px; }
+    .head-actions .ghost { min-height:32px; padding:0 10px; font-size:13px; }
+    .sheet { display:none; border:1px solid var(--line); background:rgba(18,18,18,.72); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border-radius:20px; padding:10px; box-shadow:0 12px 40px rgba(0,0,0,.35); }
+    body.light .sheet { background:rgba(255,255,255,.78); }
+    .sheet.open { display:block; }
+    .bar { display:flex; align-items:flex-end; gap:4px; border:1px solid var(--line); background:rgba(255,255,255,.06); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border-radius:28px; padding:6px; box-shadow:0 10px 30px rgba(0,0,0,.28); }
+    .bar textarea { flex:1; width:auto; border:0; background:transparent; padding:10px 6px; max-height:120px; }
+    .bar select { width:auto; max-width:92px; border:0; background:transparent; padding:8px 4px; font-size:12px; }
+    .icon { width:40px; height:40px; flex:0 0 40px; border:0; border-radius:50%; background:transparent; }
+    .icon.send { background:var(--text); color:var(--bg); font-weight:650; }
+    #stop { display:none; }
+    body.busy #stop { display:inline-flex; align-items:center; justify-content:center; }
     .card { border:1px solid var(--line); background:var(--panel); border-radius:16px; padding:12px; margin-bottom:10px; }
     .muted { color:var(--muted); font-size:13px; }
     .dock { display:none; }
@@ -69,34 +81,44 @@
     <main>
       <header>
         <strong id="title">Chat</strong>
-        <span class="muted" id="credit">—</span>
+        <div class="head-actions">
+          <button type="button" id="history" class="ghost">History</button>
+          <button type="button" id="newChat" class="ghost">New</button>
+          <span class="muted" id="credit">—</span>
+        </div>
       </header>
       <section id="home" class="panel on"></section>
       <section id="chat" class="panel">
         <div class="msgs" id="msgs"><p class="muted">Ask from your notes, or use a tool. Sarah names the file when she uses it.</p></div>
         <form class="composer" id="ask">
-          <div class="chips" id="modes"></div>
-          <div class="row">
-            <select id="model">
-              <option value="claude-haiku-5-5">Haiku 5.5</option>
-              <option value="claude-sonnet-5-6" selected>Sonnet 5.6</option>
-              <option value="claude-opus-5-6">Opus 5.6</option>
-              <option value="claude-fable-5-2">Fable 5.2</option>
-            </select>
-            <label class="ghost">Files<input id="files" type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.xlsx,.pptx,.zip,image/*" /></label>
-            <label class="ghost">Folder<input id="folder" type="file" hidden webkitdirectory multiple /></label>
-            <label class="ghost">Scan<input id="camera" type="file" hidden accept="image/*" capture="environment" /></label>
-            <button type="button" id="voice" class="ghost">Voice</button>
+          <div class="sheet" id="tuneSheet">
+            <div class="chips" id="modes"></div>
+            <div class="row" style="margin-top:8px">
+              <button type="button" id="again" class="ghost">Explain again</button>
+              <button type="button" id="regen" class="ghost">Regenerate</button>
+              <button type="button" id="speak" class="ghost">Speak</button>
+            </div>
           </div>
-          <textarea id="input" placeholder="Ask Sarah"></textarea>
-          <div class="row">
-            <button class="send" type="submit">Send</button>
-            <button type="button" id="stop" class="ghost">Stop</button>
-            <button type="button" id="again" class="ghost">Explain again</button>
-            <button type="button" id="regen" class="ghost">Regenerate</button>
-            <button type="button" id="speak" class="ghost">Speak last answer</button>
-            <button type="button" id="newChat" class="ghost">New chat</button>
-            <button type="button" id="history" class="ghost">History</button>
+          <div class="sheet" id="attachSheet">
+            <div class="row">
+              <label class="ghost">Files<input id="files" type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.xlsx,.pptx,.zip,image/*" /></label>
+              <label class="ghost">Folder<input id="folder" type="file" hidden webkitdirectory multiple /></label>
+              <label class="ghost">Scan<input id="camera" type="file" hidden accept="image/*" capture="environment" /></label>
+              <button type="button" id="mic" class="ghost">Voice</button>
+            </div>
+          </div>
+          <div class="bar">
+            <button type="button" class="icon" id="attachBtn" aria-label="Attach">+</button>
+            <button type="button" class="icon" id="tuneBtn" aria-label="Style">Aa</button>
+            <select id="model" aria-label="Model">
+              <option value="claude-haiku-5-5">Haiku</option>
+              <option value="claude-sonnet-5-6" selected>Sonnet</option>
+              <option value="claude-opus-5-6">Opus</option>
+              <option value="claude-fable-5-2">Fable</option>
+            </select>
+            <textarea id="input" rows="1" placeholder="Ask Sarah"></textarea>
+            <button type="button" class="icon" id="stop" aria-label="Stop">■</button>
+            <button class="icon send" type="submit" aria-label="Send">↑</button>
           </div>
         </form>
       </section>
@@ -302,9 +324,20 @@
       document.getElementById('careerGo').onclick = () => { document.getElementById('input').value = document.getElementById('careerGoal').value; runFeature({ kind:'run', name:'Career path', detail:'Give a practical next-6-months path. Do not invent official cutoffs or scholarship amounts.', n:0 }); };
     }
     let stopCtrl = null;
+    function toggleSheet(id) {
+      ['tuneSheet','attachSheet'].forEach(x => {
+        const el = document.getElementById(x);
+        if (x === id) el.classList.toggle('open');
+        else el.classList.remove('open');
+      });
+    }
+    document.getElementById('tuneBtn').onclick = () => toggleSheet('tuneSheet');
+    document.getElementById('attachBtn').onclick = () => toggleSheet('attachSheet');
     async function sendText(text) {
       if (!text || busy) return;
-      busy = true; lastUser = text; bubble('user', text);
+      busy = true; document.body.classList.add('busy'); lastUser = text; bubble('user', text);
+      document.getElementById('tuneSheet').classList.remove('open');
+      document.getElementById('attachSheet').classList.remove('open');
       const el = document.createElement('div');
       el.className = 'bubble assistant';
       msgs.appendChild(el);
@@ -336,7 +369,7 @@
       } catch (err) {
         el.textContent = err.name === 'AbortError' ? (el.textContent || 'Stopped.') : err.message;
       }
-      busy = false; stopCtrl = null;
+      busy = false; document.body.classList.remove('busy'); stopCtrl = null;
     }
     document.getElementById('stop').onclick = () => { if (stopCtrl) stopCtrl.abort(); };
     document.getElementById('ask').onsubmit = (e) => { e.preventDefault(); const box = document.getElementById('input'); const text = box.value.trim(); box.value = ''; sendText(text); };
@@ -349,7 +382,7 @@
       speechSynthesis.speak(new SpeechSynthesisUtterance(last.textContent.slice(0, 800)));
     };
     const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    document.getElementById('voice').onclick = () => {
+    document.getElementById('mic').onclick = () => {
       if (!Rec) return alert('Voice input is not available on this browser.');
       const rec = new Rec(); rec.lang = prefs.language === 'hi' || prefs.language === 'hinglish' ? 'hi-IN' : prefs.language === 'odia' ? 'or-IN' : 'en-IN';
       rec.onresult = (e) => { document.getElementById('input').value = e.results[0][0].transcript; };
@@ -473,7 +506,7 @@
       if (feature.kind === 'upload') return document.getElementById('files').click();
       if (feature.kind === 'folder') return document.getElementById('folder').click();
       if (feature.kind === 'camera') return document.getElementById('camera').click();
-      if (feature.kind === 'voice') return document.getElementById('voice').click();
+      if (feature.kind === 'voice') return document.getElementById('mic').click();
       if (feature.kind === 'speak') return document.getElementById('speak').click();
       if (feature.kind === 'url' || feature.kind === 'brain') return tab('brain');
       if (feature.kind === 'practice') return tab('practice');
