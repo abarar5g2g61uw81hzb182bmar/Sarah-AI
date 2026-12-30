@@ -411,16 +411,19 @@ app.post('/api/study', async (req, res) => {
   try {
     const user = requireUser(req, res);
     if (!user) return;
-    const mode = TOOLS[req.body.mode] ? req.body.mode : '';
+    const custom = req.body.mode === 'run' ? String(req.body.instruction || '').replace(/\s+/g, ' ').slice(0, 800) : '';
+    const mode = TOOLS[req.body.mode] ? req.body.mode : (custom ? 'run' : '');
     if (!mode) return res.status(400).json({ error: 'Unknown study tool' });
     const topic = String(req.body.topic || '').slice(0, 4000);
     const brainOnly = req.body.knowledge === 'brain';
     const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id);
+    const guide = mode === 'run' ? custom : TOOLS[mode];
     const userText = topic ? mode + ': ' + topic : mode + ' from my Brain';
     const system = [
       'You are Sarah Mam, a study tutor.',
       tutorRules(req.body),
-      TOOLS[mode],
+      guide,
+      'Do not invent files, page numbers, marks, or ranks. If the Brain does not contain a fact, say so.',
       brain.text ? 'Student Brain:\n' + brain.text : 'No files are in the Brain.',
       brainOnly ? 'Use only the Brain. If it does not contain the answer, say that. Do not invent the missing facts.' : 'Prefer the Brain and name the file. You may add standard school knowledge when the Brain is silent, and say when you do that.'
     ].join('\n\n');

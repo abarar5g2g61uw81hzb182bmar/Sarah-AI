@@ -41,7 +41,9 @@
       .dock { display:flex; position:sticky; bottom:0; gap:4px; overflow:auto; padding:8px; border-top:1px solid var(--line); background:var(--bg); }
       .dock button { flex:1; text-align:center; font-size:12px; }
     }
-    @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+    body.contrast { --bg:#000; --text:#fff; --muted:#eee; --panel:#111; }
+    body.still * { animation: none !important; transition: none !important; }
+    body.dyslexia { font-family: "Comic Sans MS", "Chalkboard SE", sans-serif; }
   </style>
 </head>
 <body>
@@ -85,6 +87,7 @@
             <button type="button" id="regen" class="ghost">Regenerate</button>
             <button type="button" id="speak" class="ghost">Speak last answer</button>
             <button type="button" id="newChat" class="ghost">New chat</button>
+            <button type="button" id="history" class="ghost">History</button>
           </div>
         </form>
       </section>
@@ -97,6 +100,7 @@
       <div class="dock" id="dock"></div>
     </main>
   </div>
+  <script src="/features.js"></script>
   <script>
     const prefs = { language:'hinglish', length:'detail', level:'normal', style:'step', knowledge:'both', theme:'dark', font:16 };
     let chatId = null, lastUser = '', busy = false, quiz = null, quizIndex = 0, quizScore = [], timer = null, seconds = 25 * 60;
@@ -166,6 +170,31 @@
     boot();
     document.getElementById('logout').onclick = async () => { await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/login'; };
     document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; msgs.innerHTML = '<p class="muted">New chat.</p>'; };
+    async function openChat(id) {
+      const data = await api('/api/chats/' + id);
+      chatId = id;
+      msgs.innerHTML = '';
+      (data.messages || []).forEach(m => bubble(m.role, m.content));
+    }
+    async function showHistory() {
+      const data = await api('/api/chats');
+      const old = document.getElementById('hist'); if (old) old.remove();
+      const box = document.createElement('div'); box.id = 'hist'; box.className = 'card';
+      const search = document.createElement('input'); search.placeholder = 'Search chats';
+      const list = document.createElement('div'); list.className = 'row';
+      function draw() {
+        list.innerHTML = '';
+        (data.chats || []).filter(c => (c.title || '').toLowerCase().includes(search.value.toLowerCase())).forEach(c => {
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = c.title || 'Chat';
+          b.onclick = () => openChat(c.id);
+          list.appendChild(b);
+        });
+        if (!list.children.length) list.textContent = data.error || 'No chats yet';
+      }
+      search.oninput = draw; draw();
+      box.append(search, list); msgs.prepend(box);
+    }
+    document.getElementById('history').onclick = () => showHistory().catch(err => alert(err.message));
     async function sendText(text) {
       if (!text || busy) return;
       busy = true; lastUser = text; bubble('user', text);
@@ -306,26 +335,63 @@
       const box = document.getElementById('progress');
       box.innerHTML = '<div class="card"><strong>Your progress</strong><p>Average quiz score: ' + avg + '%</p><p>Quizzes: ' + quizzes.length + '</p><p>Tasks finished: ' + done + '</p><p>Focus minutes logged: ' + focus + '</p><p class="muted">These numbers come only from quizzes, finished tasks, and pomodoros saved on your account.</p><p class="muted">' + (data.error || '') + '</p></div>';
     }
-    const tools = ['notes','short-notes','exam-notes','formula-sheet','definitions','important-points','mind-map','compare','flashcards','plan','plan-30','revise','math','physics','chemistry','grammar','essay','letter','translate','vocab','comprehension','pyq','mock','answer-check','homework','cite','career','weakness','checklist'];
+    const tools = window.SARAH_FEATURES || [];
+    async function runFeature(feature) {
+      if (feature.kind === 'upload') return document.getElementById('files').click();
+      if (feature.kind === 'folder') return document.getElementById('folder').click();
+      if (feature.kind === 'camera') return document.getElementById('camera').click();
+      if (feature.kind === 'voice') return document.getElementById('voice').click();
+      if (feature.kind === 'speak') return document.getElementById('speak').click();
+      if (feature.kind === 'url' || feature.kind === 'brain') return tab('brain');
+      if (feature.kind === 'practice') return tab('practice');
+      if (feature.kind === 'plan' || feature.kind === 'timer') return tab('plan');
+      if (feature.kind === 'progress') return tab('progress');
+      if (feature.name === 'Dark Mode') { prefs.theme = 'dark'; paintModes(); return; }
+      if (feature.name === 'Light Mode') { prefs.theme = 'light'; paintModes(); return; }
+      if (feature.name === 'System Theme') { prefs.theme = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; paintModes(); return; }
+      if (feature.name === 'Font Size' || feature.name === 'Large Text Mode') { prefs.font = Math.min(24, (prefs.font || 16) + 2); paintModes(); return; }
+      if (feature.name === 'Reduced Motion Support') { document.body.classList.toggle('still'); return; }
+      if (feature.name === 'High Contrast Mode') { document.body.classList.toggle('contrast'); return; }
+      if (feature.name === 'Dyslexia-Friendly Font') { document.body.classList.toggle('dyslexia'); return; }
+      if (feature.kind === 'settings' || feature.kind === 'setting') return tab('settings');
+      if (feature.kind === 'history') return showHistory();
+      if (feature.kind === 'export') { location.href = '/api/brain/export'; return; }
+      if (feature.kind === 'calc') { tab('tools'); document.getElementById('calc')?.focus(); return; }
+      if (feature.kind === 'account') return alert('Email login is the live account system. Use Logout, then sign in again. Password reset and phone login are not connected.');
+      if (feature.kind === 'limit') return alert(feature.name + ' needs a speech service, which is not connected. Paste the transcript in chat and Sarah will study it.');
+      if (feature.kind === 'soon') return alert(feature.name + ' is not connected. It would need another service, so Sarah will not pretend it ran.');
+      const topic = (document.getElementById('toolTopic')?.value || document.getElementById('input').value).trim();
+      const instruction = feature.name + '. ' + (feature.detail || '') + ' Use the student Brain when it contains the material.';
+      tab('chat');
+      bubble('user', feature.name + (topic ? ': ' + topic : ''));
+      try {
+        const data = await api('/api/study', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), mode: 'run', instruction, topic }) });
+        if (data.chatId) chatId = data.chatId;
+        bubble('assistant', data.reply + (data.historyError ? '\n\n' + data.historyError : ''));
+        if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
+      } catch (err) { bubble('assistant', err.message); }
+    }
     function paintTools() {
       const box = document.getElementById('tools');
       if (box.dataset.ready) return; box.dataset.ready = '1';
-      box.innerHTML = '<div class="card"><strong>Study tools</strong><p class="muted">Type a topic in Chat first, or type it here. Each tool asks Sarah and saves the answer in History.</p><input id="toolTopic" placeholder="Topic, sum, or your answer" /><div id="toolGrid" class="row" style="margin-top:8px"></div></div><div class="card"><strong>Calculator</strong><input id="calc" placeholder="(12+8)*2" /><p id="calcOut"></p></div><div class="card"><strong>Unit converter</strong><div class="row"><input id="unitValue" value="1" /><select id="unit"><option value="km-m">km to m</option><option value="m-cm">m to cm</option><option value="kg-g">kg to g</option><option value="c-f">C to F</option><option value="f-c">F to C</option></select><button class="ghost" id="convert" type="button">Convert</button></div><p id="unitOut"></p></div>';
+      box.innerHTML = '<div class="card"><strong>All ' + tools.length + ' study features</strong><p class="muted">Search, then tap. Upload, quiz, plan, and settings open the real tool. The rest ask Sarah from your Brain and save in History.</p><input id="featureSearch" placeholder="Search features" /><input id="toolTopic" placeholder="Optional topic" style="margin-top:8px" /><div id="toolGrid"></div></div><div class="card"><strong>Calculator</strong><input id="calc" placeholder="(12+8)*2" /><p id="calcOut"></p></div><div class="card"><strong>Unit converter</strong><div class="row"><input id="unitValue" value="1" /><select id="unit"><option value="km-m">km to m</option><option value="m-cm">m to cm</option><option value="kg-g">kg to g</option><option value="c-f">C to F</option><option value="f-c">F to C</option></select><button class="ghost" id="convert" type="button">Convert</button></div><p id="unitOut"></p></div>';
       const grid = document.getElementById('toolGrid');
-      tools.forEach(name => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.textContent = name;
-        b.onclick = async () => {
-          const topic = document.getElementById('toolTopic').value.trim() || document.getElementById('input').value.trim();
-          tab('chat'); bubble('user', name + (topic ? ': ' + topic : ''));
-          try {
-            const data = await api('/api/study', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), mode: name, topic }) });
-            if (data.chatId) chatId = data.chatId;
-            bubble('assistant', data.reply);
-            if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
-          } catch (err) { bubble('assistant', err.message); }
-        };
-        grid.appendChild(b);
-      });
+      function draw() {
+        const q = document.getElementById('featureSearch').value.toLowerCase();
+        grid.innerHTML = '';
+        let last = '';
+        tools.filter(f => (f.name + f.section).toLowerCase().includes(q)).forEach(feature => {
+          if (feature.section !== last) {
+            last = feature.section;
+            const h = document.createElement('p'); h.className = 'muted'; h.textContent = feature.section; grid.appendChild(h);
+          }
+          const b = document.createElement('button'); b.type = 'button'; b.className = 'tool'; b.textContent = feature.n + '. ' + feature.name;
+          b.onclick = () => runFeature(feature);
+          grid.appendChild(b);
+        });
+      }
+      document.getElementById('featureSearch').oninput = draw;
+      draw();
       document.getElementById('calc').oninput = (e) => {
         const expr = e.target.value;
         const out = document.getElementById('calcOut');
