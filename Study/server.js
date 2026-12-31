@@ -48,7 +48,7 @@ app.use(session({
   cookie: {
     maxAge: 30 * 24 * 60 * 60 * 1000,
     httpOnly: true,
-    secure: !!isProduction,
+    secure: 'auto',
     sameSite: 'lax'
   }
 }));
@@ -92,10 +92,19 @@ function readCookie(req, name) {
   return '';
 }
 
-function setUserCookie(res, user) {
+function userFromRequest(req) {
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Bearer ')) {
+    const fromHeader = openUser(header.slice(7).trim());
+    if (fromHeader) return fromHeader;
+  }
+  return openUser(readCookie(req, 'sarah'));
+}
+
+function setUserCookie(req, res, user) {
   res.cookie('sarah', sealUser(user), {
     httpOnly: true,
-    secure: !!isProduction,
+    secure: req.secure === true,
     sameSite: 'lax',
     maxAge: 30 * 24 * 60 * 60 * 1000,
     path: '/'
@@ -105,7 +114,7 @@ function setUserCookie(res, user) {
 app.use((req, res, next) => {
   if (req.path === '/' || req.path.endsWith('.html') || req.path.endsWith('.js')) res.set('Cache-Control', 'no-store');
   if (!req.session.user) {
-    const saved = openUser(readCookie(req, 'sarah'));
+    const saved = userFromRequest(req);
     if (saved) req.session.user = { id: saved.id, email: saved.email, fullName: saved.fullName, credit_used: 0 };
   }
   next();
@@ -326,9 +335,9 @@ app.post('/api/signup', async (req, res) => {
         id: data.user.id, email: data.user.email, full_name: fullName, status: 'approved', role: 'user', credit_used: 0
       });
       req.session.user = { id: data.user.id, email: data.user.email, fullName, credit_used: 0 };
-      setUserCookie(res, req.session.user);
+      setUserCookie(req, res, req.session.user);
     }
-    res.json({ success: true, user: req.session.user });
+    res.json({ success: true, user: req.session.user, token: req.session.user ? sealUser(req.session.user) : '' });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -346,8 +355,8 @@ app.post('/api/login', async (req, res) => {
       fullName: profile?.full_name || '',
       credit_used: profile?.credit_used || 0
     };
-    setUserCookie(res, req.session.user);
-    res.json({ success: true, user: req.session.user });
+    setUserCookie(req, res, req.session.user);
+    res.json({ success: true, user: req.session.user, token: sealUser(req.session.user) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -355,6 +364,7 @@ app.post('/api/login', async (req, res) => {
 
 app.post('/api/logout', (req, res) => {
   res.clearCookie('sarah', { path: '/' });
+  res.clearCookie('sarah', { path: '/', secure: true, sameSite: 'lax' });
   req.session.destroy(() => res.json({ success: true }));
 });
 
@@ -364,9 +374,10 @@ app.get('/api/me', async (req, res) => {
   const credit_used = profile?.credit_used || 0;
   req.session.user.credit_used = credit_used;
   req.session.user.fullName = profile?.full_name || req.session.user.fullName;
-  setUserCookie(res, req.session.user);
+  setUserCookie(req, res, req.session.user);
   res.json({
-    user: { ...req.session.user, credit_percent: Math.min(100, Math.round((credit_used / CREDIT_UNITS) * 100)) }
+    user: { ...req.session.user, credit_percent: Math.min(100, Math.round((credit_used / CREDIT_UNITS) * 100)) },
+    token: sealUser(req.session.user)
   });
 });
 
@@ -759,9 +770,18 @@ app.post('/api/chat/stream', async (req, res) => {
   }
 });
 
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
-app.get('/login', (req, res) => res.sendFile(path.join(__dirname, 'public', 'login.html')));
-app.get('/signup', (req, res) => res.sendFile(path.join(__dirname, 'public', 'signup.html')));
+app.get('/', (req, res) => {
+  if (req.session.user) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+app.get('/login', (req, res) => {
+  if (req.session.user) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+app.get('/signup', (req, res) => {
+  if (req.session.user) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'signup.html'));
+});
 app.get('/chat', (req, res) => res.sendFile(path.join(__dirname, 'public', 'chat.html')));
 
 app.listen(PORT, () => {

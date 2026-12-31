@@ -23,6 +23,16 @@
     </div>
   </div>
   <script>
+    const existing = localStorage.getItem('sarah-token');
+    if (existing) {
+      fetch('/api/me', { headers: { Authorization: 'Bearer ' + existing }, credentials: 'include' })
+        .then((res) => res.ok ? res.json() : Promise.reject())
+        .then((data) => {
+          if (data.token) localStorage.setItem('sarah-token', data.token);
+          location.replace('/chat');
+        })
+        .catch(() => localStorage.removeItem('sarah-token'));
+    }
     document.getElementById('form').onsubmit = async (e) => {
       e.preventDefault();
       const error = document.getElementById('error');
@@ -48,6 +58,7 @@
           btn.textContent = 'Login';
           return;
         }
+        if (data.token) localStorage.setItem('sarah-token', data.token);
         location.href = '/chat';
       } catch {
         error.textContent = 'Network error';

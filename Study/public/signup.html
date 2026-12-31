@@ -51,6 +51,7 @@
           btn.textContent = 'Sign up';
           return;
         }
+        if (data.token) localStorage.setItem('sarah-token', data.token);
         location.href = '/chat';
       } catch {
         error.textContent = 'Network error';
