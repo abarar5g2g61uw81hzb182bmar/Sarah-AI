@@ -2,285 +2,115 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#050505" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#ece7f5" />
   <title>Sarah</title>
-  <style>
-    :root { color-scheme: dark; --bg:#050505; --line:rgba(255,255,255,.1); --text:#f4f4f4; --muted:#8a8a8a; --panel:rgba(255,255,255,.05); --ink:#111; }
-    body.light { color-scheme: light; --bg:#f3f1ec; --line:rgba(0,0,0,.08); --text:#161616; --muted:#5e5a53; --panel:rgba(255,255,255,.7); --ink:#f4f4f4; }
-    * { box-sizing: border-box; }
-    html, body { margin:0; min-height:100%; background:var(--bg); color:var(--text); font:15px/1.45 ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
-    button, input, select, textarea { font:inherit; color:inherit; }
-    button { cursor:pointer; }
-    svg { display:block; }
-    .app { display:flex; min-height:100dvh; }
-    .side { width:252px; flex:0 0 252px; background:#0b0b0b; border-right:1px solid var(--line); display:flex; flex-direction:column; padding:16px 12px 12px; }
-    body.light .side { background:#fff; }
-    .brand { display:flex; gap:10px; align-items:center; padding:6px 8px 14px; }
-    .brand strong { display:block; font-size:17px; letter-spacing:-.3px; }
-    .brand small { display:block; color:var(--muted); font-size:11px; margin-top:1px; }
-    .mark, .cap {
-      display:grid; place-items:center; border-radius:16px;
-      background:linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.04));
-      border:1px solid rgba(255,255,255,.16);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.28), 0 10px 24px rgba(0,0,0,.35);
-    }
-    .mark { width:40px; height:40px; }
-    .newchat { border:0; border-radius:14px; background:#f5f5f5; color:#111; font-weight:650; min-height:44px; display:flex; align-items:center; justify-content:center; gap:8px; }
-    .side-nav { display:flex; flex-direction:column; gap:2px; overflow:auto; margin-top:14px; flex:1; }
-    .side-nav button, .footbtn { border:0; background:transparent; text-align:left; border-radius:12px; min-height:40px; padding:0 10px; display:flex; align-items:center; gap:10px; color:#e8e8e8; }
-    body.light .side-nav button, body.light .footbtn { color:#222; }
-    .side-nav button.on { background:rgba(255,255,255,.08); }
-    .side-foot { border-top:1px solid var(--line); padding-top:10px; display:flex; flex-direction:column; gap:6px; }
-    .credit-pill { border:1px solid var(--line); background:rgba(255,255,255,.04); border-radius:16px; min-height:44px; padding:0 12px; display:flex; align-items:center; gap:8px; color:#eee; width:100%; text-align:left; }
-    .profile-row { display:flex; gap:6px; }
-    .profile-row .footbtn { flex:1; }
-    main { flex:1; min-width:0; min-height:100dvh; display:flex; flex-direction:column; background:radial-gradient(780px 380px at 50% 46%, rgba(255,255,255,.07), transparent 62%), var(--bg); }
-    .top { display:flex; align-items:center; gap:8px; padding:14px 18px 0; }
-    .pills { display:flex; flex-wrap:wrap; gap:8px; align-items:center; flex:1; }
-    .pill, select.pill { width:auto; border:1px solid rgba(255,255,255,.12); background:rgba(16,16,16,.72); border-radius:999px; min-height:40px; padding:0 12px; display:inline-flex; align-items:center; gap:8px; box-shadow:inset 0 1px 0 rgba(255,255,255,.05); }
-    body.light .pill, body.light select.pill { background:rgba(255,255,255,.72); }
-    select.pill { appearance:none; padding-right:28px; background-image:linear-gradient(45deg, transparent 50%, #aaa 50%), linear-gradient(135deg, #aaa 50%, transparent 50%); background-position:calc(100% - 16px) 18px, calc(100% - 11px) 18px; background-size:5px 5px, 5px 5px; background-repeat:no-repeat; }
-    .switch { position:relative; width:36px; height:22px; flex:0 0 36px; }
-    .switch input { opacity:0; width:0; height:0; }
-    .switch i { position:absolute; inset:0; border-radius:99px; background:#2a2a2a; border:1px solid rgba(255,255,255,.14); }
-    .switch i:before { content:""; position:absolute; width:16px; height:16px; left:2px; top:2px; border-radius:50%; background:#6d6d6d; transition:transform .18s ease; }
-    .switch input:checked + i { background:#efefef; }
-    .switch input:checked + i:before { transform:translateX(14px); background:#111; }
-    .round { width:42px; height:42px; border-radius:16px; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); display:grid; place-items:center; }
-    .menu-btn, .mbrand { display:none; }
-    .panel { display:none; flex:1; overflow:auto; padding:16px; }
-    .panel.on { display:block; }
-    #chat.panel.on { display:flex; flex-direction:column; padding:0; overflow:hidden; }
-    .hero { position:relative; flex:1; min-height:240px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
-    .hero.hide { display:none; }
-    .glow { position:absolute; width:min(680px, 92vw); height:300px; top:12%; background:radial-gradient(ellipse at center, rgba(255,255,255,.18), rgba(255,255,255,.04) 46%, transparent 70%); pointer-events:none; }
-    .cap { width:86px; height:86px; border-radius:28px; position:relative; z-index:1; }
-    .hero h2 { margin:22px 0 0; font-size:clamp(26px, 4vw, 36px); font-weight:640; letter-spacing:-.7px; position:relative; }
-    .dash { width:28px; height:3px; border-radius:99px; background:#fff; margin-top:14px; box-shadow:0 0 12px rgba(255,255,255,.75); }
-    .msgs { display:none; flex:1; overflow:auto; padding:20px 7vw 8px; flex-direction:column; gap:12px; }
-    .msgs.show { display:flex; }
-    .bubble { max-width:min(720px, 92%); white-space:pre-wrap; padding:12px 14px; border-radius:18px; background:var(--panel); border:1px solid var(--line); }
-    .bubble.user { align-self:flex-end; background:var(--text); color:var(--bg); }
-    .composer { width:min(980px, calc(100% - 32px)); margin:8px auto 16px; background:rgba(18,18,18,.78); border:1px solid rgba(255,255,255,.1); border-radius:28px; padding:6px 8px 8px; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); box-shadow:0 18px 50px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06); position:relative; }
-    body.light .composer { background:rgba(255,255,255,.8); }
-    .composer textarea { width:100%; border:0; background:transparent; resize:none; min-height:46px; max-height:140px; padding:12px 12px 4px; outline:none; }
-    .toolrow { display:flex; align-items:center; gap:8px; padding:2px; overflow:auto; }
-    .spacer { flex:1; }
-    .tbtn { border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.04); border-radius:999px; min-height:38px; padding:0 12px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
-    .send { width:42px; height:42px; border:0; border-radius:50%; background:#fff; color:#111; display:grid; place-items:center; flex:0 0 42px; }
-    #stop { display:none; }
-    body.busy #stop { display:inline-flex; }
-    .pop { position:absolute; left:10px; bottom:62px; background:rgba(16,16,16,.94); border:1px solid var(--line); border-radius:16px; padding:8px; display:flex; flex-direction:column; gap:4px; min-width:180px; z-index:5; }
-    .pop[hidden] { display:none; }
-    .pop button, .pop select { border:0; background:transparent; text-align:left; border-radius:10px; min-height:36px; padding:0 8px; width:100%; }
-    .card { border:1px solid var(--line); background:var(--panel); border-radius:16px; padding:12px; margin-bottom:10px; }
-    .row, .chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
-    .chips button, .tool, .ghost { border:1px solid var(--line); background:var(--panel); border-radius:999px; min-height:36px; padding:0 12px; }
-    .chips button.on { background:var(--text); color:var(--bg); }
-    textarea, input[type="text"], input[type="url"], input[type="date"], select { width:100%; border:1px solid var(--line); background:transparent; border-radius:14px; padding:10px 12px; }
-    .muted { color:var(--muted); font-size:13px; }
-    .scrim { display:none; }
-    .modal { position:fixed; inset:0; background:rgba(0,0,0,.62); z-index:50; display:flex; align-items:flex-end; justify-content:center; padding:12px; }
-    .modal[hidden] { display:none; }
-    .sheet { width:min(920px, 100%); background:#111; border:1px solid var(--line); border-radius:20px; padding:12px; }
-    canvas { width:100%; height:auto; background:#fff; border-radius:12px; touch-action:none; }
-    #modes { display:none; }
-    @media (max-width: 860px) {
-      .side { position:fixed; z-index:40; inset:0 auto 0 0; width:min(86vw, 320px); transform:translateX(-105%); transition:transform .28s ease; }
-      .side.open { transform:none; }
-      .scrim.show { display:block; position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:30; }
-      .menu-btn, .mbrand { display:flex; }
-      .mbrand { align-items:center; gap:8px; min-width:0; }
-      .mbrand strong { font-size:16px; }
-      .mbrand small { font-size:10px; color:var(--muted); }
-      .top { display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; flex-wrap:unset; padding:10px 10px 0; }
-      .pills { grid-column:1 / -1; width:100%; }
-      .pill, select.pill { min-height:38px; font-size:13px; }
-      .composer { width:calc(100% - 12px); border-radius:26px; margin-bottom:10px; }
-      .lbl { display:none; }
-      .tbtn { width:38px; padding:0; justify-content:center; }
-      .msgs { padding:16px 14px 8px; }
-    }
-    body.contrast { --bg:#000; --text:#fff; --panel:#111; }
-    body.still * { animation:none !important; transition:none !important; }
-    body.dyslexia { font-family:"Comic Sans MS", "Chalkboard SE", sans-serif; }
-  </style>
-  <style id="soft">
-    :root { --bg:#f3eefb; --text:#1c1a24; --muted:#8b86a0; --line:rgba(90,70,140,.12); --panel:rgba(255,255,255,.72); --ink:#fff; }
-    body { background:radial-gradient(900px 500px at 50% 18%, #ffffff, transparent 55%), linear-gradient(180deg, #f7f4fd, #e7e2f6 70%, #efeaf8); color:var(--text); }
-    main { background:transparent; }
-    .side { background:rgba(255,255,255,.78); backdrop-filter:blur(22px); color:#1c1a24; }
-    .side-nav button, .footbtn, .credit-pill { color:#2a2640; }
-    .newchat { background:#241f33; color:#fff; }
-    .top { padding:18px 18px 0; }
-    .mbrand, .top #bell, .top #profileTop, .pills { display:none; }
-    .side .pills { display:flex; padding:0 4px 8px; }
-    #chatTitle { display:none; margin:0 auto; font-size:15px; font-weight:650; letter-spacing:-.2px; }
-    body.chatting #chatTitle { display:block; }
-    .menu-btn { display:grid !important; width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,.8); border:1px solid rgba(255,255,255,.9); box-shadow:0 8px 20px rgba(120,100,180,.12), inset 0 1px 0 #fff; }
-    .hero { padding:8vh 28px 0; }
-    .kicker { max-width:260px; margin:0 auto; color:#908ba3; font-size:13px; line-height:1.45; }
-    .hero h2 { font-size:clamp(32px, 8vw, 44px); line-height:1.05; font-weight:720; letter-spacing:-1.2px; max-width:320px; margin:14px auto 0; color:#1a1724; }
-    .orb { width:min(230px, 62vw); height:min(230px, 62vw); margin:28px auto 0; border-radius:50%; position:relative;
-      background:
-        radial-gradient(circle at 32% 28%, rgba(255,255,255,.95), transparent 26%),
-        radial-gradient(circle at 72% 74%, rgba(90,140,255,.45), transparent 42%),
-        radial-gradient(circle at 40% 62%, #f7b7ff 0%, #9ec8ff 48%, #d7c6ff 78%);
-      box-shadow:inset -22px -26px 40px rgba(110,80,190,.28), inset 14px 16px 26px rgba(255,255,255,.7), 0 28px 50px rgba(170,140,230,.38);
-      animation:floaty 4.8s ease-in-out infinite;
-    }
-    .orb:after { content:""; position:absolute; inset:12% 18% auto auto; width:28%; height:16%; border-radius:50%; background:rgba(255,255,255,.75); filter:blur(1px); transform:rotate(-24deg); }
-    @keyframes floaty { 50% { transform:translateY(-10px) scale(1.02); } }
-    .msgs { padding:18px 18px 8px; }
-    .bubble { border:0; background:rgba(255,255,255,.86); color:#241f33; box-shadow:0 10px 24px rgba(120,100,170,.08); border-radius:22px; }
-    .bubble.user { background:#f7f5fb; color:#2a2640; border-radius:22px 22px 8px 22px; }
-    .bubble.assistant { margin-left:40px; border-radius:8px 22px 22px 22px; }
-    .bubble.assistant:before { content:""; position:absolute; }
-    .bubble.assistant { position:relative; }
-    .bubble.assistant:before { width:30px; height:30px; left:-40px; top:0; border-radius:50%;
-      background:radial-gradient(circle at 30% 30%, #fff, #d7b6ff 40%, #8eb6ff); box-shadow:0 6px 14px rgba(150,120,210,.3); }
-    .composer { background:rgba(255,255,255,.78); border:1px solid rgba(255,255,255,.95); border-radius:28px; box-shadow:0 16px 40px rgba(140,120,190,.16), inset 0 1px 0 #fff; backdrop-filter:blur(16px); }
-    .composer textarea { color:#241f33; }
-    .composer textarea::placeholder { color:#b0abbd; }
-    .tbtn { background:transparent; border:0; color:#8a849c; min-width:36px; }
-    .send { background:linear-gradient(180deg, #6d5cff, #8a4dff); color:#fff; box-shadow:0 8px 16px rgba(110,80,255,.35); }
-    .tbtn:active, .send:active, .round:active, .newchat:active, .side-nav button:active { transform:scale(.94); }
-    .panel { color:#241f33; }
-    .card { background:rgba(255,255,255,.8); }
-    @media (min-width: 861px) {
-      .side { position:fixed; z-index:40; transform:translateX(-105%); transition:transform .28s ease; }
-      .side.open { transform:none; }
-      .scrim.show { display:block; position:fixed; inset:0; background:rgba(40,30,70,.18); z-index:30; }
-      main { max-width:520px; margin:0 auto; min-height:100dvh; }
-      .app { background:linear-gradient(180deg, #efeaf8, #e4def4); }
-    }
-    @media (prefers-reduced-motion: reduce) { .orb { animation:none; } }
-    body.night { --bg:#090909; --text:#f4f2ee; --muted:#a39e94; --panel:rgba(255,255,255,.06); }
-    body.night, body.night main { background:#090909; color:var(--text); }
-    body.night .composer, body.night .bubble, body.night .side, body.night .card { background:#161616; color:#f4f2ee; }
-    .ham { position:fixed; top:calc(12px + env(safe-area-inset-top)); right:12px; z-index:30; display:grid !important; width:46px; height:46px; }
-    .top { min-height:64px; padding-right:72px; }
-    .side, aside.side {
-      position:fixed !important; top:0; bottom:0; left:auto !important; right:0 !important;
-      width:60vw !important; max-width:60vw !important; transform:translateX(105%) !important;
-      overflow:auto; z-index:40; border-left:1px solid var(--line); border-right:0;
-    }
-    .side.open { transform:none !important; }
-    .side-nav button, .footbtn, .newchat, .credit-pill, .menu-actions button, .menu-actions select, .side .pill, .side select.pill {
-      width:100%; max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-      box-sizing:border-box; display:flex; align-items:center;
-    }
-    .side .pills { display:flex !important; flex-direction:column; align-items:stretch; width:100%; gap:8px; }
-    .side .pill { justify-content:space-between; min-height:42px; padding:0 12px; }
-    .menu-actions { display:flex; flex-direction:column; gap:6px; }
-    .menu-actions button, .menu-actions select { min-height:42px; border:1px solid var(--line); background:transparent; border-radius:12px; padding:0 12px; text-align:left; }
-    .composer { display:flex; align-items:flex-end; gap:8px; padding:8px; }
-    .composer textarea { flex:1; width:auto; margin:0; }
-    .modal { background:transparent; justify-content:flex-end; align-items:stretch; }
-    .modal .sheet { width:60vw; max-width:60vw; height:100%; border-radius:0; overflow:auto; }
-    #histSheet { z-index:45; padding:8px; }
-    #histSheet .row { flex-direction:column; align-items:stretch; }
-    #histSheet button, .panel button, .card button { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/ui.css" />
 </head>
 <body class="light">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="gMark" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b7bd8"/><stop offset="1" stop-color="#4a3c63"/></linearGradient>
+    </defs>
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 20V9.5C6 6.5 8.7 4 12 4s6 2.5 6 5.5V20h-3.6v-9.6c0-1.4-1.1-2.5-2.4-2.5s-2.4 1.1-2.4 2.5V20z" fill="url(#gMark)"/><circle cx="12" cy="3.2" r="1.2" fill="#a594f9"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 4.6-4.4a1.5 1.5 0 0 1 2 0L15 17m-1.5-1.5 1.9-1.8a1.5 1.5 0 0 1 2 0l2.6 2.4"/></g></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z"/></g></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></g></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 10.5v3M8.5 8v8M12 5.5v13M15.5 8v8M19 10.5v3"/></g></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5m0 0-6 6m6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.5" fill="currentColor"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.2-8.2a3.3 3.3 0 0 1 4.7 4.7l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/></g></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 16v-5.5a6 6 0 1 1 12 0V16l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></g></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5a2.5 2.5 0 0 0-2.5 2.5 3 3 0 0 0-2 5 3 3 0 0 0 1.5 5A2.5 2.5 0 0 0 9 19.5a2 2 0 0 0 3-1.5V6a2 2 0 0 0-3-1.5zM15 4.5A2.5 2.5 0 0 1 17.5 7a3 3 0 0 1 2 5 3 3 0 0 1-1.5 5 2.5 2.5 0 0 1-3 2.5 2 2 0 0 1-3-1.5"/></g></symbol>
+    <symbol id="i-cap" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M2.5 9 12 4.5 21.5 9 12 13.5z"/><path d="M6.5 11v4.5c0 1 2.5 2.8 5.5 2.8s5.5-1.8 5.5-2.8V11M21.5 9v5"/></g></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5M8.5 13h7M8.5 16.5h5"/></g></symbol>
+    <symbol id="i-quiz" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2-2.4 3.4M12 16.8h.01"/></g></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></g></symbol>
+    <symbol id="i-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></g></symbol>
+    <symbol id="i-flask" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 3.5h5M10 3.5v6L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.5v-6M7.5 15h9"/></g></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 20h16M7 16.5V11M12 16.5V6.5M17 16.5v-3.5"/></g></symbol>
+    <symbol id="i-compass" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></g></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/></g></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4.5 15v2.5a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3V15"/></g></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h3.6l2 2.2H18a2.5 2.5 0 0 1 2.5 2.5v7.8A2.5 2.5 0 0 1 18 20H6a2.5 2.5 0 0 1-2.5-2.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M7.5 12h9"/></g></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10.5 5-3v9l-5-3z"/></g></symbol>
+    <symbol id="i-audio" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 13.5v-1a8 8 0 0 1 16 0v1"/><rect x="3.5" y="13" width="4" height="7" rx="1.8"/><rect x="16.5" y="13" width="4" height="7" rx="1.8"/></g></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 18.5 9.5M4 20l1-4.5L15.8 4.7a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.5 19z"/></g></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15"/></g></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M8.5 14.5a6 6 0 1 1 7 0c-.7.5-1 1.2-1 2V17h-5v-.5c0-.8-.3-1.5-1-2z"/></g></symbol>
+    <symbol id="i-speaker" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-lang" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h9M8.5 3.5v2M6 5.5c.7 3 2.8 5.5 5.5 7M11 5.5c-.7 3.4-3 6.3-6.5 7.8M13 20.5l3.8-9 3.7 9M14.3 17.5h5"/></g></symbol>
+    <symbol id="i-cog" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke-linecap="round"/></g></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4.5H17a2.5 2.5 0 0 1 2.5 2.5v10a2.5 2.5 0 0 1-2.5 2.5h-2.5M10 16.5 5.5 12 10 7.5M5.5 12H15"/></g></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7z" fill="currentColor"/></symbol>
+    <symbol id="i-think" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3.5v2M5.9 6l1.4 1.4M18.1 6l-1.4 1.4M3.5 12.5h2M18.5 12.5h2"/><path d="M8 15a4 4 0 1 1 8 0c0 1.5-1 2.4-1.5 3h-5C9 17.4 8 16.5 8 15zM10 21h4"/></g></symbol>
+  </svg>
+
+  <div class="ambient" aria-hidden="true"><i class="blob b1"></i><i class="blob b2"></i><i class="blob b3"></i><i class="grain"></i></div>
+
   <div class="app">
-    <aside class="side" id="nav">
-      <div class="brand">
-        <span class="mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11.5V16c0 .8 2.7 2.5 6 2.5s6-1.7 6-2.5v-4.5"/></svg></span>
-        <div><strong>Sarah</strong><small>Your Personal Study Companion</small></div>
-      </div>
-      <button class="newchat" type="button" id="newChat">+ &nbsp;New Chat</button>
-      <div class="side-nav">
-        <button type="button" data-tab="brain">My Brain</button>
-        <button type="button" data-tab="tutor">AI Tutor</button>
-        <button type="button" data-tab="notes">Study Notes</button>
-        <button type="button" data-tab="practice">Quiz & Practice</button>
-        <button type="button" data-tab="exam">Exam Prep</button>
-        <button type="button" data-tab="plan">Study Planner</button>
-        <button type="button" data-tab="lab">Math & Science Lab</button>
-        <button type="button" data-tab="voice">Voice Learning</button>
-        <button type="button" data-tab="progress">Performance</button>
-        <button type="button" data-tab="career">Career Guidance</button>
-      </div>
-      <div class="side-foot">
-        <div class="menu-actions" id="plusPop">
-          <button type="button" id="folderBtn">Folder</button>
-          <button type="button" id="scanBtn">Scan page</button>
-          <button type="button" id="history">History</button>
-          <button type="button" id="again">Explain again</button>
-          <button type="button" id="regen">Regenerate</button>
-          <button type="button" id="speak">Speak last answer</button>
-          <select id="langPick" aria-label="Language">
-            <option value="hinglish">Hinglish</option>
-            <option value="en">English</option>
-            <option value="hi">Hindi</option>
-            <option value="odia">Odia</option>
-          </select>
-          <button type="button" id="uploadBtn">Upload</button>
-          <button type="button" id="imageBtn">Image</button>
-          <button type="button" id="videoBtn">Video</button>
-          <button type="button" id="audioBtn">Audio</button>
-          <button type="button" id="boardBtn">Whiteboard</button>
-          <button type="button" id="toolsBtn">Tools</button>
-          <button type="button" id="mic">Voice</button>
-        </div>
-        <button type="button" class="credit-pill" id="creditOpen"><span id="credit">0% used</span></button>
-        <div class="profile-row">
-          <button type="button" class="footbtn" data-tab="settings">My Profile</button>
-          <button type="button" class="footbtn" id="logout">Log out</button>
-        </div>
-      </div>
-    </aside>
-    <div class="scrim" id="scrim"></div>
-    <main>
+    <main id="main">
       <header class="top">
-        <button type="button" class="round ham" id="menuBtn" aria-label="Menu">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-        </button>
-        <strong id="chatTitle">Chat in progress</strong>
-        <div class="mbrand">
-          <span class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 9l10-5 10 5-10 5L2 9z"/><path d="M6 11.5V16c0 .8 2.7 2.5 6 2.5s6-1.7 6-2.5v-4.5"/></svg></span>
-          <div><strong>Sarah</strong><small>Your Personal Study Companion</small></div>
+        <div class="top-left">
+          <button type="button" class="gbtn back" id="backBtn" aria-label="Back to chat"><svg width="20" height="20"><use href="#i-back"/></svg></button>
+          <button type="button" class="gbtn logo" id="logoBtn" aria-label="Sarah home"><svg width="24" height="24"><use href="#i-mark"/></svg></button>
         </div>
-        <div class="pills">
-          <select id="model" class="pill" aria-label="Model">
-            <option value="claude-haiku-5-5">Haiku</option>
-            <option value="claude-sonnet-5-6" selected>Sonnet</option>
-            <option value="claude-opus-5-6">Opus</option>
-            <option value="claude-fable-5-2">Fable</option>
-          </select>
-          <select id="studyMode" class="pill" aria-label="Study mode">
-            <option value="chat">Study Mode</option>
-            <option value="tutor">Tutor</option>
-            <option value="notes">Notes</option>
-            <option value="quiz">Quiz</option>
-            <option value="exam">Exam</option>
-            <option value="plan">Planner</option>
-          </select>
-          <label class="pill">My Brain <span class="switch"><input id="brainToggle" type="checkbox" checked /><i></i></span></label>
-          <label class="pill">Web Search <span class="switch"><input id="webToggle" type="checkbox" /><i></i></span></label>
-          <label class="pill">Thinking <span class="switch"><input id="thinkToggle" type="checkbox" /><i></i></span></label>
+        <div class="top-title">
+          <strong id="chatTitle">Chat In Progress</strong>
+          <strong id="panelTitle"></strong>
         </div>
-        <button type="button" class="round" id="bell" aria-label="Notifications">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 16V10a6 6 0 1 1 12 0v6l1.5 2H4.5L6 16z"/><path d="M10 19a2 2 0 0 0 4 0"/></svg>
-        </button>
-        <button type="button" class="round" id="profileTop" data-tab="settings" aria-label="Profile">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5 19c1.4-3 3.8-4.5 7-4.5S17.6 16 19 19"/></svg>
+        <button type="button" class="gbtn ham" id="menuBtn" aria-label="Open menu" aria-controls="nav" aria-expanded="false">
+          <span class="ham-lines"><i></i><i></i><i></i></span>
         </button>
       </header>
+
       <section id="chat" class="panel">
         <div class="hero" id="hero">
           <p class="kicker" id="who">Just type your question and get expert AI-driven answers in seconds.</p>
-          <h2 id="hello">What can I do for you today?</h2>
-          <div class="orb" aria-hidden="true"></div>
+          <h2 id="hello">What Can I Do For You Today?</h2>
+          <div class="orb-stage" id="orbStage" aria-hidden="true">
+            <div class="orb" id="orb">
+              <div class="orb-swirl"></div>
+              <div class="orb-swirl s2"></div>
+              <div class="orb-caustic"></div>
+              <div class="orb-rim"></div>
+              <div class="orb-gloss"></div>
+              <div class="orb-spark"></div>
+            </div>
+            <div class="orb-shadow"></div>
+          </div>
+          <div class="suggest" id="suggest">
+            <button type="button" class="chip" data-prompt="Explain this topic simply: ">Explain a topic</button>
+            <button type="button" class="chip" data-prompt="Make short revision notes on ">Make notes</button>
+            <button type="button" class="chip" data-prompt="Quiz me with 5 questions on ">Quiz me</button>
+            <button type="button" class="chip" data-prompt="Make a study plan for ">Plan my week</button>
+          </div>
         </div>
         <div class="msgs" id="msgs"></div>
         <form class="composer" id="ask">
-          <textarea id="input" rows="1" placeholder="What are you looking for?"></textarea>
-          <button type="button" class="tbtn" id="stop" aria-label="Stop">■</button>
-          <button class="send" type="submit" aria-label="Send"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 11.2 20.2 4.2c.7-.3 1.4.4 1.1 1.1l-7 16.8c-.3.8-1.4.7-1.6-.1l-1.8-6.4-6.4-1.8c-.8-.2-.9-1.3-.1-1.6z"/></svg></button>
+          <textarea id="input" rows="1" placeholder="What are you looking for?" enterkeyhint="send"></textarea>
+          <div class="cbar">
+            <button type="button" class="ic" id="cClear" aria-label="Clear"><svg width="18" height="18"><use href="#i-x"/></svg></button>
+            <button type="button" class="ic" id="cAttach" aria-label="Attach file"><svg width="18" height="18"><use href="#i-clip"/></svg></button>
+            <button type="button" class="ic" id="cImage" aria-label="Add image"><svg width="18" height="18"><use href="#i-image"/></svg></button>
+            <button type="button" class="ic" id="cWeb" aria-label="Web search"><svg width="18" height="18"><use href="#i-globe"/></svg></button>
+            <span class="spacer"></span>
+            <button type="button" class="ic" id="cMic" aria-label="Voice input"><svg width="18" height="18"><use href="#i-mic"/></svg></button>
+            <button type="button" class="stopbtn" id="stop" aria-label="Stop"><svg width="16" height="16"><use href="#i-stop"/></svg></button>
+            <button class="send" type="submit" id="sendBtn" aria-label="Send">
+              <svg class="s-wave" width="18" height="18"><use href="#i-wave"/></svg>
+              <svg class="s-arrow" width="18" height="18"><use href="#i-send"/></svg>
+            </button>
+          </div>
           <input id="files" type="file" multiple hidden accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.md,.csv,.docx,.xlsx,.pptx,.zip,image/*" />
           <input id="folder" type="file" hidden webkitdirectory multiple />
           <input id="camera" type="file" hidden accept="image/*" capture="environment" />
@@ -303,19 +133,132 @@
       <strong id="title" hidden>Chat</strong>
     </main>
   </div>
+
+  <div class="scrim" id="scrim"></div>
+
+  <aside class="side" id="nav" aria-label="Menu">
+    <div class="drawer-head">
+      <button type="button" class="profile" id="profileTop" data-tab="settings">
+        <span class="avatar" id="pAvatar">S</span>
+        <span class="pmeta"><strong id="pName">Sarah</strong><small id="pEmail">Your Personal Study Companion</small></span>
+      </button>
+      <button type="button" class="gbtn sm" id="bell" aria-label="Notifications"><svg width="18" height="18"><use href="#i-bell"/></svg></button>
+      <button type="button" class="gbtn sm" id="navClose" aria-label="Close menu"><svg width="18" height="18"><use href="#i-x"/></svg></button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="quick">
+        <button class="primary-btn" type="button" id="newChat"><svg width="18" height="18"><use href="#i-plus"/></svg>New Chat</button>
+        <button class="glass-btn" type="button" id="history"><svg width="18" height="18"><use href="#i-clock"/></svg>History</button>
+      </div>
+
+      <div class="group">
+        <p class="glabel">Model</p>
+        <div class="seg" data-for="model"></div>
+        <select id="model" class="native" aria-label="Model">
+          <option value="claude-haiku-5-5">Haiku</option>
+          <option value="claude-sonnet-5-6" selected>Sonnet</option>
+          <option value="claude-opus-5-6">Opus</option>
+          <option value="claude-fable-5-2">Fable</option>
+        </select>
+        <p class="glabel">Answer style</p>
+        <div class="chips" data-for="studyMode"></div>
+        <select id="studyMode" class="native" aria-label="Study mode">
+          <option value="chat">Chat</option>
+          <option value="tutor">Tutor</option>
+          <option value="notes">Notes</option>
+          <option value="quiz">Quiz</option>
+          <option value="exam">Exam</option>
+          <option value="plan">Planner</option>
+        </select>
+      </div>
+
+      <div class="group pills">
+        <label class="trow"><span class="ti"><svg width="18" height="18"><use href="#i-brain"/></svg></span><span class="tt"><b>My Brain</b><small>Answer from your uploads</small></span><span class="switch"><input id="brainToggle" type="checkbox" checked /><i></i></span></label>
+        <label class="trow"><span class="ti"><svg width="18" height="18"><use href="#i-globe"/></svg></span><span class="tt"><b>Web Search</b><small>Look things up online</small></span><span class="switch"><input id="webToggle" type="checkbox" /><i></i></span></label>
+        <label class="trow"><span class="ti"><svg width="18" height="18"><use href="#i-think"/></svg></span><span class="tt"><b>Thinking</b><small>Reason step by step</small></span><span class="switch"><input id="thinkToggle" type="checkbox" /><i></i></span></label>
+      </div>
+
+      <p class="glabel out">Study</p>
+      <div class="tiles side-nav">
+        <button type="button" data-tab="brain"><span class="ti"><svg width="20" height="20"><use href="#i-brain"/></svg></span>My Brain</button>
+        <button type="button" data-tab="tutor"><span class="ti"><svg width="20" height="20"><use href="#i-cap"/></svg></span>AI Tutor</button>
+        <button type="button" data-tab="notes"><span class="ti"><svg width="20" height="20"><use href="#i-note"/></svg></span>Notes</button>
+        <button type="button" data-tab="practice"><span class="ti"><svg width="20" height="20"><use href="#i-quiz"/></svg></span>Quiz</button>
+        <button type="button" data-tab="exam"><span class="ti"><svg width="20" height="20"><use href="#i-target"/></svg></span>Exam Prep</button>
+        <button type="button" data-tab="plan"><span class="ti"><svg width="20" height="20"><use href="#i-cal"/></svg></span>Planner</button>
+        <button type="button" data-tab="lab"><span class="ti"><svg width="20" height="20"><use href="#i-flask"/></svg></span>Science Lab</button>
+        <button type="button" data-tab="voice"><span class="ti"><svg width="20" height="20"><use href="#i-audio"/></svg></span>Voice</button>
+        <button type="button" data-tab="progress"><span class="ti"><svg width="20" height="20"><use href="#i-chart"/></svg></span>Progress</button>
+        <button type="button" data-tab="career"><span class="ti"><svg width="20" height="20"><use href="#i-compass"/></svg></span>Career</button>
+        <button type="button" id="toolsBtn" class="wide"><span class="ti"><svg width="20" height="20"><use href="#i-grid"/></svg></span>All 660 Tools</button>
+      </div>
+
+      <p class="glabel out">Add to Brain</p>
+      <div class="group">
+        <div class="mini-grid menu-actions" id="plusPop">
+          <button type="button" id="uploadBtn"><svg width="20" height="20"><use href="#i-upload"/></svg><span>Files</span></button>
+          <button type="button" id="imageBtn"><svg width="20" height="20"><use href="#i-image"/></svg><span>Image</span></button>
+          <button type="button" id="folderBtn"><svg width="20" height="20"><use href="#i-folder"/></svg><span>Folder</span></button>
+          <button type="button" id="scanBtn"><svg width="20" height="20"><use href="#i-scan"/></svg><span>Scan</span></button>
+          <button type="button" id="videoBtn"><svg width="20" height="20"><use href="#i-video"/></svg><span>Video</span></button>
+          <button type="button" id="audioBtn"><svg width="20" height="20"><use href="#i-audio"/></svg><span>Audio</span></button>
+          <button type="button" id="boardBtn"><svg width="20" height="20"><use href="#i-pen"/></svg><span>Board</span></button>
+          <button type="button" id="mic"><svg width="20" height="20"><use href="#i-mic"/></svg><span>Dictate</span></button>
+        </div>
+      </div>
+
+      <p class="glabel out">This chat</p>
+      <div class="group list">
+        <button type="button" id="again"><span class="ti"><svg width="18" height="18"><use href="#i-bulb"/></svg></span>Explain again</button>
+        <button type="button" id="regen"><span class="ti"><svg width="18" height="18"><use href="#i-refresh"/></svg></span>Regenerate answer</button>
+        <button type="button" id="speak"><span class="ti"><svg width="18" height="18"><use href="#i-speaker"/></svg></span>Read last answer aloud</button>
+      </div>
+
+      <p class="glabel out">Preferences</p>
+      <div class="group">
+        <div class="prow"><span class="ti"><svg width="18" height="18"><use href="#i-lang"/></svg></span><b>Language</b></div>
+        <div class="seg" data-for="langPick"></div>
+        <select id="langPick" class="native" aria-label="Language">
+          <option value="hinglish">Hinglish</option>
+          <option value="en">English</option>
+          <option value="hi">Hindi</option>
+          <option value="odia">Odia</option>
+        </select>
+        <label class="trow"><span class="ti"><svg width="18" height="18"><use href="#i-moon"/></svg></span><span class="tt"><b>Dark mode</b><small>Easier on the eyes at night</small></span><span class="switch"><input id="darkToggle" type="checkbox" /><i></i></span></label>
+      </div>
+    </div>
+
+    <div class="drawer-foot">
+      <button type="button" class="credit" id="creditOpen">
+        <span class="credit-top"><span>Usage</span><span id="credit">0% used</span></span>
+        <span class="meter"><i id="creditBar"></i></span>
+      </button>
+      <div class="foot-row">
+        <button type="button" class="glass-btn" data-tab="settings"><svg width="18" height="18"><use href="#i-cog"/></svg>Settings</button>
+        <button type="button" class="glass-btn danger" id="logout"><svg width="18" height="18"><use href="#i-logout"/></svg>Log out</button>
+      </div>
+    </div>
+  </aside>
+
   <div class="modal" id="board" hidden>
     <div class="sheet">
+      <div class="sheet-head"><strong>Whiteboard</strong><button type="button" class="gbtn sm" id="boardX" aria-label="Close"><svg width="18" height="18"><use href="#i-x"/></svg></button></div>
       <canvas id="pad" width="1200" height="700"></canvas>
-      <div class="row" style="margin-top:8px">
+      <div class="row sheet-actions">
         <button type="button" class="ghost" id="boardClear">Clear</button>
-        <button type="button" class="send" id="boardSave">Save to Brain</button>
         <button type="button" class="ghost" id="boardClose">Close</button>
+        <button type="button" class="send" id="boardSave">Save to Brain</button>
       </div>
     </div>
   </div>
-  <script src="/features.js"></script>
 
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="/features.js"></script>
+  <script src="/ui.js"></script>
   <script>
+
     const prefs = { language:'hinglish', length:'detail', level:'normal', style:'step', knowledge:'both', theme:'dark', font:16 };
     let chatId = null, lastUser = '', busy = false, quiz = null, quizIndex = 0, quizScore = [], timer = null, seconds = 25 * 60;
     const msgs = document.getElementById('msgs');
@@ -338,11 +281,13 @@
       document.body.classList.toggle('light', prefs.theme !== 'dark');
       document.body.classList.toggle('night', prefs.theme === 'dark');
       document.body.style.fontSize = (prefs.font || 16) + 'px';
+      if (window.SarahUI) SarahUI.sync();
     }
     function tab(name) {
       document.querySelectorAll('button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
       document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === name));
       document.getElementById('title').textContent = name[0].toUpperCase() + name.slice(1);
+      if (window.SarahUI) SarahUI.onTab(name);
       if (name === 'home') loadHome();
       if (name === 'brain') loadBrain();
       if (name === 'tutor') paintTutor();
@@ -432,9 +377,7 @@
         const lang = document.getElementById('langPick');
         if (lang && prefs.language) lang.value = prefs.language;
         document.getElementById('brainToggle').checked = prefs.knowledge !== 'off';
-        const side = document.querySelector('.side-nav');
-        const pills = document.querySelector('.pills');
-        if (side && pills) side.parentNode.insertBefore(pills, side);
+        if (window.SarahUI) SarahUI.profile(me.user, who);
         const cached = JSON.parse(localStorage.getItem('sarah-open') || 'null');
         if (cached && cached.chatId && cached.bubbles && cached.bubbles.length) {
           chatId = cached.chatId;
