@@ -380,8 +380,13 @@ body.night .switch i { background: rgba(255,255,255,.12); }
 /* History sheet (created by the app script) */
 #histSheet { padding: calc(18px + var(--safe-t)) 16px 16px; gap: 12px; overflow: auto; z-index: 45; }
 #histSheet > strong { padding: 0 4px !important; font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
-#histSheet .row { display: flex; flex-direction: column; gap: 6px; color: var(--muted); font-size: 13px; }
-#histSheet .ghost { width: 100%; text-align: left; justify-content: flex-start; height: 48px; }
+#histSheet .hist-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+#histSheet .hist-item {
+  display: flex; align-items: center; width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+  height: 48px; margin: 0; padding: 0 14px; border-radius: 14px; text-align: left;
+  background: var(--glass-2); border: 1px solid var(--stroke); color: var(--ink); font-weight: 600; font-size: 14px;
+}
+#histSheet .hist-item span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Content inside feature panels ---------- */
 .card {

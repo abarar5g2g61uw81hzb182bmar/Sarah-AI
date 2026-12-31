@@ -156,10 +156,10 @@
         <p class="glabel">Model</p>
         <div class="seg" data-for="model"></div>
         <select id="model" class="native" aria-label="Model">
-          <option value="claude-haiku-5-5">Haiku</option>
-          <option value="claude-sonnet-5-6" selected>Sonnet</option>
-          <option value="claude-opus-5-6">Opus</option>
-          <option value="claude-fable-5-2">Fable</option>
+          <option value="claude-haiku-5-5">Basic</option>
+          <option value="claude-sonnet-5-6" selected>Normal</option>
+          <option value="claude-opus-5-6">Pro</option>
+          <option value="claude-fable-5-2">Ultra</option>
         </select>
         <p class="glabel">Answer style</p>
         <div class="chips" data-for="studyMode"></div>
@@ -395,37 +395,32 @@
     boot();
     document.getElementById('logout').onclick = async () => { localStorage.removeItem('sarah-token'); localStorage.removeItem('sarah-open'); localStorage.removeItem('sarah-chats'); await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/login'; };
     document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; localStorage.removeItem('sarah-open'); msgs.innerHTML = ''; msgs.classList.remove('show'); document.body.classList.remove('chatting'); document.getElementById('hero').classList.remove('hide'); tab('chat'); closeMenu(); };
+    function cleanSaved(role, text) {
+      if (role !== 'user') return text;
+      return String(text || '')
+        .replace(/^Think in steps, then give the final answer\. /, '')
+        .replace(/^(Teach this step by step and end with one check question\. |Write study notes with headings and a short recap\. |Write 5 practice questions and put the answers after them\. |Write this as a marks-oriented exam answer\. |Make a practical study plan from this request\. )/, '');
+    }
     async function openChat(id) {
       const data = await api('/api/chats/' + id);
       chatId = id;
       msgs.innerHTML = '';
-      (data.messages || []).forEach(m => bubble(m.role === 'user' ? 'user' : 'assistant', m.content));
+      (data.messages || []).forEach(m => bubble(m.role === 'user' ? 'user' : 'assistant', cleanSaved(m.role, m.content)));
       if (!(data.messages || []).length) { msgs.classList.remove('show'); document.getElementById('hero').classList.remove('hide'); }
       tab('chat'); closeMenu(); remember();
     }
     async function showHistory() {
-      let data;
+      let chats = [];
+      let note = '';
       try {
-        data = await api('/api/chats');
-        localStorage.setItem('sarah-chats', JSON.stringify(data.chats || []));
+        const data = await api('/api/chats');
+        chats = data.chats || [];
+        localStorage.setItem('sarah-chats', JSON.stringify(chats));
       } catch (err) {
-        data = { chats: JSON.parse(localStorage.getItem('sarah-chats') || '[]'), error: err.message };
+        try { chats = JSON.parse(localStorage.getItem('sarah-chats') || '[]'); } catch { chats = []; }
+        note = err.message || 'Could not refresh history';
       }
-      const old = document.getElementById('hist'); if (old) old.remove();
-      const box = document.createElement('div'); box.id = 'hist'; box.className = 'card';
-      const search = document.createElement('input'); search.placeholder = 'Search chats';
-      const list = document.createElement('div'); list.className = 'row';
-      function draw() {
-        list.innerHTML = '';
-        (data.chats || []).filter(c => (c.title || '').toLowerCase().includes(search.value.toLowerCase())).forEach(c => {
-          const b = document.createElement('button'); b.type = 'button'; b.className = 'ghost'; b.textContent = c.title || 'Chat';
-          b.style.width = '100%'; b.style.overflow = 'hidden'; b.style.textOverflow = 'ellipsis'; b.style.whiteSpace = 'nowrap';
-          b.onclick = () => openChat(c.id);
-          list.appendChild(b);
-        });
-        if (!list.children.length) list.textContent = data.error || 'No chats yet';
-      }
-      search.oninput = draw; draw();
+      if (!Array.isArray(chats)) chats = [];
       let sheet = document.getElementById('histSheet');
       if (!sheet) {
         sheet = document.createElement('aside');
@@ -436,13 +431,42 @@
       sheet.innerHTML = '';
       const title = document.createElement('strong');
       title.textContent = 'History';
-      title.style.padding = '16px 12px 8px';
+      const search = document.createElement('input');
+      search.type = 'search';
+      search.placeholder = 'Search chats';
+      search.setAttribute('aria-label', 'Search chats');
+      const list = document.createElement('div');
+      list.className = 'hist-list';
+      function draw() {
+        list.innerHTML = '';
+        const q = search.value.toLowerCase();
+        const rows = chats.filter(c => cleanSaved('user', c.title || 'Chat').toLowerCase().includes(q));
+        if (!rows.length) {
+          const empty = document.createElement('p');
+          empty.className = 'muted';
+          empty.textContent = note || 'No chats yet';
+          list.appendChild(empty);
+          return;
+        }
+        rows.forEach(c => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'hist-item';
+          const name = document.createElement('span');
+          name.textContent = cleanSaved('user', c.title || 'Chat');
+          b.appendChild(name);
+          b.onclick = (ev) => { ev.stopPropagation(); openChat(c.id).catch(err => alert(err.message)); };
+          list.appendChild(b);
+        });
+      }
+      search.oninput = draw;
+      draw();
       sheet.append(title, search, list);
       document.getElementById('nav').classList.remove('open');
       sheet.classList.add('open');
       document.getElementById('scrim').classList.add('show');
     }
-    document.getElementById('history').onclick = () => showHistory().catch(err => alert(err.message));
+    document.getElementById('history').onclick = (e) => { e.preventDefault(); e.stopPropagation(); showHistory().catch(err => alert(err.message)); };
     async function loadHome() {
       const box = document.getElementById('home');
       const data = await api('/api/home').catch(err => ({ error: err.message, files: [], chats: [], tasks: [] }));
@@ -530,17 +554,21 @@
     let stopCtrl = null;
     async function sendText(text) {
       if (!text || busy) return;
-      busy = true; document.body.classList.add('busy'); lastUser = text; bubble('user', text);
+      const asked = text;
+      busy = true; document.body.classList.add('busy'); lastUser = asked; bubble('user', asked);
       const mode = document.getElementById('studyMode').value;
       const prefix = { tutor:'Teach this step by step and end with one check question. ', notes:'Write study notes with headings and a short recap. ', quiz:'Write 5 practice questions and put the answers after them. ', exam:'Write this as a marks-oriented exam answer. ', plan:'Make a practical study plan from this request. ' }[mode] || '';
       const think = document.getElementById('thinkToggle').checked ? 'Think in steps, then give the final answer. ' : '';
-      text = think + prefix + text;
+      const guide = (think + prefix).trim();
       const el = document.createElement('div');
       el.className = 'bubble assistant';
       msgs.appendChild(el);
       stopCtrl = new AbortController();
       try {
-        const res = await fetch('/api/chat/stream', { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ ...payload(), message: text }), signal: stopCtrl.signal });
+        const headers = { 'Content-Type': 'application/json' };
+        const token = localStorage.getItem('sarah-token');
+        if (token) headers.Authorization = 'Bearer ' + token;
+        const res = await fetch('/api/chat/stream', { method:'POST', credentials:'include', headers, body: JSON.stringify({ ...payload(), message: asked, guide }), signal: stopCtrl.signal });
         if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.error || 'Request failed'); }
         const reader = res.body.getReader();
         const dec = new TextDecoder();

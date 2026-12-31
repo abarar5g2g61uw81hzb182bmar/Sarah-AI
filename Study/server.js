@@ -11,6 +11,7 @@ const JSZip = require('jszip');
 const XLSX = require('xlsx');
 const { createClient } = require('@supabase/supabase-js');
 const Anthropic = require('@anthropic-ai/sdk');
+const persona = require('./persona');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -139,6 +140,12 @@ function modelOf(value) {
   return MODELS.has(value) ? value : 'claude-sonnet-5-6';
 }
 
+function publicError(error, fallback) {
+  const message = (error && error.message) || '';
+  if (/anthropic|claude|openai|gemini|api key|model:/i.test(message)) return fallback;
+  return message || fallback;
+}
+
 function dbError(error) {
   const message = error?.message || 'Database error';
   if (/permission denied/i.test(message)) {
@@ -219,7 +226,7 @@ async function saveExchange(userId, chatId, title, userText, reply) {
     if (error) return { id: null, warning: dbError(error) };
     id = data?.id;
   } else {
-    const { error } = await supabaseAdmin.from('chats').update({ updated_at: new Date().toISOString(), title }).eq('id', id).eq('user_id', userId);
+    const { error } = await supabaseAdmin.from('chats').update({ updated_at: new Date().toISOString(), title: String(title || '').slice(0, 80) }).eq('id', id).eq('user_id', userId);
     if (error) warning = dbError(error);
   }
   if (id) {
@@ -527,7 +534,7 @@ app.post('/api/study', async (req, res) => {
     const guide = mode === 'run' ? custom : TOOLS[mode];
     const userText = topic ? mode + ': ' + topic : mode + ' from my Brain';
     const system = [
-      'You are Sarah Mam, a study tutor.',
+      persona(),
       tutorRules(req.body),
       guide,
       'Do not invent files, page numbers, marks, or ranks. If the Brain does not contain a fact, say so.',
@@ -541,7 +548,7 @@ app.post('/api/study', async (req, res) => {
     res.json({ reply: result.reply, chatId: saved.id, historyError: saved.warning || brain.warning || '', credit_percent });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message || 'Something went wrong' });
+    res.status(500).json({ error: publicError(err, 'Something went wrong') });
   }
 });
 
@@ -552,7 +559,7 @@ app.post('/api/quiz', async (req, res) => {
     const topic = String(req.body.topic || 'my uploaded notes').slice(0, 500);
     const count = Math.min(10, Math.max(3, Number(req.body.count) || 5));
     const brain = await brainContext(user.id, topic);
-    const system = 'Return only JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"why":""}]}. Exactly ' + count + ' MCQs. answer is the index 0-3.\n\n' + (brain.text || 'No Brain files.');
+    const system = 'Return only JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"why":""}]}. Exactly ' + count + ' MCQs. answer is the index 0-3.\n\n' + persona() + '\n\n' + (brain.text || 'No Brain files.');
     const result = await askClaude(modelOf(req.body.model), system, [{ role: 'user', content: topic }], 2200);
     let quiz = null;
     try {
@@ -563,7 +570,7 @@ app.post('/api/quiz', async (req, res) => {
     const credit_percent = await charge(req, result.usage);
     res.json({ quiz, credit_percent });
   } catch (err) {
-    res.status(500).json({ error: err.message || 'Quiz failed' });
+    res.status(500).json({ error: publicError(err, 'Quiz failed') });
   }
 });
 
@@ -728,9 +735,11 @@ app.post('/api/chat', async (req, res) => {
       const { data } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.body.chatId).order('created_at');
       previous = (data || []).slice(-12).map((m) => ({ role: m.role, content: m.content }));
     }
+    const guide = String(req.body.guide || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     const system = [
-      'You are Sarah Mam, a personal study tutor.',
+      persona(),
       tutorRules(req.body),
+      guide,
       brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
       brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.',
       await webBlock(req.body, message)
@@ -741,7 +750,7 @@ app.post('/api/chat', async (req, res) => {
     res.json({ reply: result.reply, chatId: saved.id, historyError: saved.warning || brain.warning || '', credit_percent });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message || 'Something went wrong' });
+    res.status(500).json({ error: publicError(err, 'Something went wrong') });
   }
 });
 
@@ -794,9 +803,11 @@ app.post('/api/chat/stream', async (req, res) => {
       const { data } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.body.chatId).order('created_at');
       previous = (data || []).slice(-12).map((row) => ({ role: row.role, content: row.content }));
     }
+    const guide = String(req.body.guide || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     const system = [
-      'You are Sarah Mam, a personal study tutor.',
+      persona(),
       tutorRules(req.body),
+      guide,
       brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
       brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.',
       await webBlock(req.body, message)
@@ -816,8 +827,8 @@ app.post('/api/chat/stream', async (req, res) => {
     send({ done: true, chatId: saved.id, historyError: saved.warning || brain.warning || '', credit_percent });
     res.end();
   } catch (err) {
-    if (!res.headersSent) return res.status(500).json({ error: err.message || 'Something went wrong' });
-    send({ error: err.message || 'Sarah stopped.' });
+    if (!res.headersSent) return res.status(500).json({ error: publicError(err, 'Something went wrong') });
+    send({ error: publicError(err, 'Sarah stopped.') });
     res.end();
   }
 });

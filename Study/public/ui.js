@@ -167,7 +167,7 @@
   // Swipe right to close the drawer or history sheet.
   let sx = 0, sy = 0, swiping = null;
   document.addEventListener('touchstart', (e) => {
-    swiping = e.target.closest('.side.open');
+    swiping = e.target.closest('#nav.open');
     if (!swiping) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
   }, { passive: true });
