@@ -472,7 +472,7 @@ function tutorRules(body) {
   const length = { short: 'Keep it short.', detail: 'Explain in detail with examples.', exam: 'Write a marks-oriented exam answer.', line: 'Answer in one sentence.' }[body.length] || '';
   const level = body.level === 'beginner' ? 'Start from the basics.' : body.level === 'advanced' ? 'Go beyond a summary and explain the hard parts.' : '';
   const style = { friendly: 'Tone: warm.', strict: 'Tone: strict examiner.', socratic: 'Ask one guiding question, then explain.', step: 'Use numbered steps.', motivate: 'Be encouraging and concrete.' }[body.style] || '';
-  return [lang, length, level, style].filter(Boolean).join(' ');
+  return [lang, length, level, style, 'Write plain sentences. Do not use asterisks, markdown, or hash headings.'].filter(Boolean).join(' ');
 }
 
 function bodyTokens(length) {
@@ -667,13 +667,20 @@ app.post('/api/youtube', async (req, res) => {
 });
 
 function cleanSnippet(value) {
-  return String(value || '').replace(/<[^>]+>/g, ' ').replace(/&/g, '&').replace(/"/g, '"').replace(/&#39;|'/g, "'").replace(/</g, '<').replace(/>/g, '>').replace(/\s+/g, ' ').trim();
+  return String(value || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function wantedWords(query) {
+  const skip = new Set(['who', 'what', 'when', 'where', 'why', 'how', 'is', 'are', 'was', 'the', 'and', 'for', 'hai', 'kaun', 'kya', 'ke', 'ki']);
+  return String(query || '').toLowerCase().replace(/[^a-z0-9\u0900-\u0b7f ]/g, ' ').split(/\s+/).filter((word) => word.length > 2 && !skip.has(word));
 }
 
 async function webSnippets(query) {
   const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+  const words = wantedWords(q);
   if (!q) return '';
   const bits = [];
+  const keep = (line) => words.length === 0 || words.every((word) => line.toLowerCase().includes(word));
   try {
     const url = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=4&utf8=1&format=json&srsearch=' + encodeURIComponent(q);
     const res = await fetch(url, { headers: { 'User-Agent': 'SarahMamStudy/1.0 (educational)' } });
@@ -681,7 +688,8 @@ async function webSnippets(query) {
       const data = await res.json();
       for (const row of (data.query && data.query.search) || []) {
         const title = cleanSnippet(row.title);
-        bits.push('Wikipedia: ' + title + ' — ' + cleanSnippet(row.snippet) + ' — https://en.wikipedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_')));
+        const line = 'Wikipedia: ' + title + ' — ' + cleanSnippet(row.snippet) + ' — https://en.wikipedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_'));
+        if (keep(line)) bits.push(line);
       }
     }
   } catch (err) { /* try the next source */ }
@@ -692,7 +700,8 @@ async function webSnippets(query) {
       for (const block of html.split('class="result__body"').slice(1, 5)) {
         const title = cleanSnippet((block.match(/class="result__a"[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
         const snip = cleanSnippet((block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
-        if (title) bits.push(title + (snip ? ' — ' + snip : ''));
+        const line = title + (snip ? ' — ' + snip : '');
+        if (title && keep(line)) bits.push(line);
       }
     }
   } catch (err) { /* search is optional */ }
@@ -702,8 +711,8 @@ async function webSnippets(query) {
 async function webBlock(body, query) {
   if (!body || body.web !== true) return '';
   const text = await webSnippets(query);
-  if (!text) return 'Web search was on, but no pages came back. Say that plainly. Do not invent a source.';
-  return 'Live web results. Use these when they answer the question and name the source. Do not invent a link or a fact that is not written here:\n' + text;
+  if (!text) return 'Web search was on, but no page named this exact subject. Say that in one or two plain sentences. Do not guess a similar name. Do not use asterisks.';
+  return 'Live web results. Answer only from these lines. If a line is about a different person, ignore it. If these lines do not name the exact subject, say the search did not find that person. Do not guess. Write plain sentences, no asterisks:\n' + text;
 }
 
 app.post('/api/chat', async (req, res) => {
