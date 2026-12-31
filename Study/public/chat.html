@@ -333,7 +333,6 @@
       if (data.token) localStorage.setItem('sarah-token', data.token);
       if (res.status === 401) {
         localStorage.removeItem('sarah-token');
-        if (!location.pathname.startsWith('/login')) location.href = '/login';
         throw new Error('Please login');
       }
       if (!res.ok) throw new Error(data.error || 'Request failed');
@@ -393,7 +392,7 @@
       }
     }
     boot();
-    document.getElementById('logout').onclick = async () => { localStorage.removeItem('sarah-token'); localStorage.removeItem('sarah-open'); localStorage.removeItem('sarah-chats'); await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/login'; };
+    document.getElementById('logout').onclick = async () => { localStorage.removeItem('sarah-token'); localStorage.removeItem('sarah-open'); localStorage.removeItem('sarah-chats'); await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/chat'; };
     document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; localStorage.removeItem('sarah-open'); msgs.innerHTML = ''; msgs.classList.remove('show'); document.body.classList.remove('chatting'); document.getElementById('hero').classList.remove('hide'); tab('chat'); closeMenu(); };
     function cleanSaved(role, text) {
       if (role !== 'user') return text;

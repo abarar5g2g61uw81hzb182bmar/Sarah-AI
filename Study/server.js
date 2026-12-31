@@ -179,9 +179,30 @@ async function charge(req, usage) {
   return Math.min(100, Math.round((next / CREDIT_UNITS) * 100));
 }
 
+async function ensureGuest(req, res) {
+  if (req.session.user) return req.session.user;
+  const email = 'guest-' + crypto.randomBytes(6).toString('hex') + '@guest.sarah.local';
+  const password = crypto.randomBytes(18).toString('base64url');
+  const { data, error } = await supabaseAdmin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: 'Guest' }
+  });
+  if (error || !data.user) throw new Error('Could not start a guest session');
+  await supabaseAdmin.from('profiles').upsert({
+    id: data.user.id, email, full_name: 'Guest', status: 'approved', role: 'user'
+  });
+  req.session.user = { id: data.user.id, email, fullName: 'Guest', credit_used: 0 };
+  setUserCookie(req, res, req.session.user);
+  return req.session.user;
+}
+
 async function requireUser(req, res) {
-  if (!req.session.user) {
-    res.status(401).json({ error: 'Please login' });
+  try {
+    if (!req.session.user) await ensureGuest(req, res);
+  } catch (err) {
+    res.status(500).json({ error: 'Could not start a session' });
     return null;
   }
   const { used } = await loadCredit(req.session.user.id);
@@ -396,7 +417,11 @@ app.post('/api/logout', (req, res) => {
 });
 
 app.get('/api/me', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  try {
+    if (!req.session.user) await ensureGuest(req, res);
+  } catch (err) {
+    return res.status(500).json({ error: 'Could not start a session' });
+  }
   const { data: profile } = await supabaseAdmin.from('profiles').select('full_name').eq('id', req.session.user.id).single();
   const credit = await loadCredit(req.session.user.id);
   const credit_used = credit.used;
@@ -466,28 +491,28 @@ app.post('/api/import-url', async (req, res) => {
 });
 
 app.get('/api/brain', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { data, error } = await supabaseAdmin.from('brain_files').select('id, filename, file_type, size, created_at').eq('user_id', req.session.user.id).order('created_at', { ascending: false });
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ files: data || [] });
 });
 
 app.delete('/api/brain/:id', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { error } = await supabaseAdmin.from('brain_files').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ success: true });
 });
 
 app.get('/api/chats', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { data, error } = await supabaseAdmin.from('chats').select('id, title, updated_at').eq('user_id', req.session.user.id).order('updated_at', { ascending: false });
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ chats: data || [] });
 });
 
 app.get('/api/chats/:id', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { data: chat, error } = await supabaseAdmin.from('chats').select('*').eq('id', req.params.id).eq('user_id', req.session.user.id).single();
   if (error || !chat) return res.status(404).json({ error: 'Chat not found' });
   const { data: msgs, error: msgError } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.params.id).order('created_at');
@@ -596,7 +621,7 @@ app.post('/api/quiz', async (req, res) => {
 });
 
 app.get('/api/records', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).neq('kind', 'credit').order('created_at', { ascending: false }).limit(100);
   if (req.query.kind) query = query.eq('kind', String(req.query.kind));
   const { data, error } = await query;
@@ -605,7 +630,7 @@ app.get('/api/records', async (req, res) => {
 });
 
 app.post('/api/records', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const kind = String(req.body.kind || '').slice(0, 40);
   if (!kind) return res.status(400).json({ error: 'Kind required' });
   const { data, error } = await supabaseAdmin.from('study_records').insert({
@@ -619,21 +644,21 @@ app.post('/api/records', async (req, res) => {
 });
 
 app.delete('/api/records/:id', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { error } = await supabaseAdmin.from('study_records').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ success: true });
 });
 
 app.get('/api/settings', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { data, error } = await supabaseAdmin.from('study_settings').select('data').eq('user_id', req.session.user.id).maybeSingle();
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ settings: (data && data.data) || {} });
 });
 
 app.post('/api/settings', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const data = req.body.settings && typeof req.body.settings === 'object' ? req.body.settings : {};
   const { error } = await supabaseAdmin.from('study_settings').upsert({ user_id: req.session.user.id, data });
   if (error) return res.status(500).json({ error: dbError(error) });
@@ -641,7 +666,7 @@ app.post('/api/settings', async (req, res) => {
 });
 
 app.get('/api/brain/export', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { data, error } = await supabaseAdmin.from('brain_files').select('filename, file_type, extracted_text, created_at').eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.setHeader('Content-Disposition', 'attachment; filename="sarah-brain.json"');
@@ -649,14 +674,14 @@ app.get('/api/brain/export', async (req, res) => {
 });
 
 app.get('/api/brain/:id', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { data, error } = await supabaseAdmin.from('brain_files').select('id, filename, file_type, extracted_text, created_at').eq('id', req.params.id).eq('user_id', req.session.user.id).single();
   if (error || !data) return res.status(404).json({ error: 'File not found' });
   res.json({ file: data });
 });
 
 app.patch('/api/brain/:id', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const text = String(req.body.extracted_text ?? '');
   const patch = {};
   if (req.body.extracted_text != null) patch.extracted_text = text.slice(0, 40000);
@@ -778,7 +803,7 @@ app.post('/api/chat', async (req, res) => {
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'sarah-mam' }));
 
 app.get('/api/home', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const userId = req.session.user.id;
   const [files, chats, records] = await Promise.all([
     supabaseAdmin.from('brain_files').select('id, filename, file_type, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(6),
@@ -801,7 +826,7 @@ app.get('/api/home', async (req, res) => {
 });
 
 app.delete('/api/chats/:id', async (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
+  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
   const { error } = await supabaseAdmin.from('chats').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ success: true });
@@ -854,18 +879,9 @@ app.post('/api/chat/stream', async (req, res) => {
   }
 });
 
-app.get('/', (req, res) => {
-  if (req.session.user) return res.redirect('/chat');
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
-app.get('/login', (req, res) => {
-  if (req.session.user) return res.redirect('/chat');
-  res.sendFile(path.join(__dirname, 'public', 'login.html'));
-});
-app.get('/signup', (req, res) => {
-  if (req.session.user) return res.redirect('/chat');
-  res.sendFile(path.join(__dirname, 'public', 'signup.html'));
-});
+app.get('/', (req, res) => res.redirect('/chat'));
+app.get('/login', (req, res) => res.redirect('/chat'));
+app.get('/signup', (req, res) => res.redirect('/chat'));
 app.get('/chat', (req, res) => res.sendFile(path.join(__dirname, 'public', 'chat.html')));
 
 app.listen(PORT, () => {
