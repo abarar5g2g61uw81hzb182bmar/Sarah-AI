@@ -360,7 +360,7 @@
       msgs.scrollTop = msgs.scrollHeight;
     }
     function payload() {
-      return { model: document.getElementById('model').value, language: prefs.language, length: prefs.length, level: prefs.level, style: prefs.style, knowledge: prefs.knowledge, chatId };
+      return { model: document.getElementById('model').value, language: prefs.language, length: prefs.length, level: prefs.level, style: prefs.style, knowledge: prefs.knowledge, web: !!document.getElementById('webToggle').checked, chatId };
     }
     async function boot() {
       try {
@@ -377,6 +377,7 @@
         const lang = document.getElementById('langPick');
         if (lang && prefs.language) lang.value = prefs.language;
         document.getElementById('brainToggle').checked = prefs.knowledge !== 'off';
+        document.getElementById('webToggle').checked = !!prefs.web;
         if (window.SarahUI) SarahUI.profile(me.user, who);
         const cached = JSON.parse(localStorage.getItem('sarah-open') || 'null');
         if (cached && cached.chatId && cached.bubbles && cached.bubbles.length) {
@@ -791,7 +792,7 @@
     document.getElementById('toolsBtn').onclick = () => tab('tools');
     document.getElementById('bell').onclick = () => alert('No new notifications.');
     document.getElementById('creditOpen').onclick = () => tab('settings');
-    document.getElementById('webToggle').onchange = (e) => { if (e.target.checked) { e.target.checked = false; alert('Web search is not connected.'); } };
+    document.getElementById('webToggle').onchange = (e) => { prefs.web = e.target.checked; };
     document.getElementById('brainToggle').onchange = (e) => { prefs.knowledge = e.target.checked ? 'both' : 'off'; };
     document.getElementById('langPick').onchange = (e) => { prefs.language = e.target.value; paintModes(); };
     const pad = document.getElementById('pad');

@@ -532,8 +532,9 @@ app.post('/api/study', async (req, res) => {
       guide,
       'Do not invent files, page numbers, marks, or ranks. If the Brain does not contain a fact, say so.',
       brain.text ? 'Student Brain:\n' + brain.text : 'No files are in the Brain.',
-      brainOnly ? 'Use only the Brain. If it does not contain the answer, say that. Do not invent the missing facts.' : 'Prefer the Brain and name the file. You may add standard school knowledge when the Brain is silent, and say when you do that.'
-    ].join('\n\n');
+      brainOnly ? 'Use only the Brain. If it does not contain the answer, say that. Do not invent the missing facts.' : 'Prefer the Brain and name the file. You may add standard school knowledge when the Brain is silent, and say when you do that.',
+      await webBlock(req.body, topic)
+    ].filter(Boolean).join('\n\n');
     const result = await askClaude(modelOf(req.body.model), system, [{ role: 'user', content: userText }], bodyTokens(req.body.length));
     const saved = await saveExchange(user.id, req.body.chatId || null, userText, userText, result.reply);
     const credit_percent = await charge(req, result.usage);
@@ -665,6 +666,46 @@ app.post('/api/youtube', async (req, res) => {
   }
 });
 
+function cleanSnippet(value) {
+  return String(value || '').replace(/<[^>]+>/g, ' ').replace(/&/g, '&').replace(/"/g, '"').replace(/&#39;|'/g, "'").replace(/</g, '<').replace(/>/g, '>').replace(/\s+/g, ' ').trim();
+}
+
+async function webSnippets(query) {
+  const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+  if (!q) return '';
+  const bits = [];
+  try {
+    const url = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=4&utf8=1&format=json&srsearch=' + encodeURIComponent(q);
+    const res = await fetch(url, { headers: { 'User-Agent': 'SarahMamStudy/1.0 (educational)' } });
+    if (res.ok) {
+      const data = await res.json();
+      for (const row of (data.query && data.query.search) || []) {
+        const title = cleanSnippet(row.title);
+        bits.push('Wikipedia: ' + title + ' — ' + cleanSnippet(row.snippet) + ' — https://en.wikipedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_')));
+      }
+    }
+  } catch (err) { /* try the next source */ }
+  try {
+    const res = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (res.ok) {
+      const html = await res.text();
+      for (const block of html.split('class="result__body"').slice(1, 5)) {
+        const title = cleanSnippet((block.match(/class="result__a"[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
+        const snip = cleanSnippet((block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
+        if (title) bits.push(title + (snip ? ' — ' + snip : ''));
+      }
+    }
+  } catch (err) { /* search is optional */ }
+  return bits.slice(0, 6).join('\n');
+}
+
+async function webBlock(body, query) {
+  if (!body || body.web !== true) return '';
+  const text = await webSnippets(query);
+  if (!text) return 'Web search was on, but no pages came back. Say that plainly. Do not invent a source.';
+  return 'Live web results. Use these when they answer the question and name the source. Do not invent a link or a fact that is not written here:\n' + text;
+}
+
 app.post('/api/chat', async (req, res) => {
   try {
     const user = requireUser(req, res);
@@ -682,8 +723,9 @@ app.post('/api/chat', async (req, res) => {
       'You are Sarah Mam, a personal study tutor.',
       tutorRules(req.body),
       brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
-      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.'
-    ].join('\n\n');
+      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.',
+      await webBlock(req.body, message)
+    ].filter(Boolean).join('\n\n');
     const result = await askClaude(modelOf(req.body.model), system, [...previous, { role: 'user', content: message }], bodyTokens(req.body.length));
     const saved = await saveExchange(user.id, req.body.chatId || null, message, message, result.reply);
     const credit_percent = await charge(req, result.usage);
@@ -747,8 +789,9 @@ app.post('/api/chat/stream', async (req, res) => {
       'You are Sarah Mam, a personal study tutor.',
       tutorRules(req.body),
       brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
-      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.'
-    ].join('\n\n');
+      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.',
+      await webBlock(req.body, message)
+    ].filter(Boolean).join('\n\n');
     const stream = anthropic.messages.stream({
       model: modelOf(req.body.model),
       max_tokens: bodyTokens(req.body.length),
