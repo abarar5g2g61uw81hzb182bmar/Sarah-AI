@@ -154,20 +154,39 @@ function dbError(error) {
   return message;
 }
 
+async function loadCredit(userId) {
+  const { data, error } = await supabaseAdmin.from('study_records').select('id, payload').eq('user_id', userId).eq('kind', 'credit').order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (error) return { used: 0, id: null, warning: dbError(error) };
+  return { used: Number(data?.payload?.used) || 0, id: data?.id || null, warning: '' };
+}
+
+async function saveCredit(userId, used, id) {
+  const payload = { used };
+  if (id) {
+    const { error } = await supabaseAdmin.from('study_records').update({ payload, title: 'usage' }).eq('id', id).eq('user_id', userId);
+    return error ? dbError(error) : '';
+  }
+  const { error } = await supabaseAdmin.from('study_records').insert({ user_id: userId, kind: 'credit', title: 'usage', payload });
+  return error ? dbError(error) : '';
+}
+
 async function charge(req, usage) {
-  const used = Math.max(1, Math.ceil(((usage?.input_tokens || 0) + (usage?.output_tokens || 0)) / 500));
-  const next = Math.min(CREDIT_UNITS, (req.session.user.credit_used || 0) + used);
-  await supabaseAdmin.from('profiles').update({ credit_used: next }).eq('id', req.session.user.id);
+  const add = Math.max(1, Math.ceil(((usage?.input_tokens || 0) + (usage?.output_tokens || 0)) / 500));
+  const current = await loadCredit(req.session.user.id);
+  const next = Math.min(CREDIT_UNITS, current.used + add);
+  await saveCredit(req.session.user.id, next, current.id);
   req.session.user.credit_used = next;
   return Math.min(100, Math.round((next / CREDIT_UNITS) * 100));
 }
 
-function requireUser(req, res) {
+async function requireUser(req, res) {
   if (!req.session.user) {
     res.status(401).json({ error: 'Please login' });
     return null;
   }
-  if ((req.session.user.credit_used || 0) >= CREDIT_UNITS) {
+  const { used } = await loadCredit(req.session.user.id);
+  req.session.user.credit_used = used;
+  if (used >= CREDIT_UNITS) {
     res.status(403).json({ error: 'Credit limit reached' });
     return null;
   }
@@ -339,7 +358,7 @@ app.post('/api/signup', async (req, res) => {
     if (error) return res.status(400).json({ error: error.message });
     if (data.user) {
       await supabaseAdmin.from('profiles').upsert({
-        id: data.user.id, email: data.user.email, full_name: fullName, status: 'approved', role: 'user', credit_used: 0
+        id: data.user.id, email: data.user.email, full_name: fullName, status: 'approved', role: 'user'
       });
       req.session.user = { id: data.user.id, email: data.user.email, fullName, credit_used: 0 };
       setUserCookie(req, res, req.session.user);
@@ -355,12 +374,13 @@ app.post('/api/login', async (req, res) => {
     const { email, password } = req.body;
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) return res.status(400).json({ error: error.message });
-    const { data: profile } = await supabaseAdmin.from('profiles').select('full_name, credit_used').eq('id', data.user.id).single();
+    const { data: profile } = await supabaseAdmin.from('profiles').select('full_name').eq('id', data.user.id).single();
+    const credit = await loadCredit(data.user.id);
     req.session.user = {
       id: data.user.id,
       email: data.user.email,
       fullName: profile?.full_name || '',
-      credit_used: profile?.credit_used || 0
+      credit_used: credit.used
     };
     setUserCookie(req, res, req.session.user);
     res.json({ success: true, user: req.session.user, token: sealUser(req.session.user) });
@@ -377,8 +397,9 @@ app.post('/api/logout', (req, res) => {
 
 app.get('/api/me', async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
-  const { data: profile } = await supabaseAdmin.from('profiles').select('credit_used, full_name').eq('id', req.session.user.id).single();
-  const credit_used = profile?.credit_used || 0;
+  const { data: profile } = await supabaseAdmin.from('profiles').select('full_name').eq('id', req.session.user.id).single();
+  const credit = await loadCredit(req.session.user.id);
+  const credit_used = credit.used;
   req.session.user.credit_used = credit_used;
   req.session.user.fullName = profile?.full_name || req.session.user.fullName;
   setUserCookie(req, res, req.session.user);
@@ -392,7 +413,7 @@ app.post('/api/upload', (req, res) => {
   upload.fields([{ name: 'file', maxCount: 1 }, { name: 'files', maxCount: 15 }])(req, res, async (err) => {
     try {
       if (err) return res.status(400).json({ error: err.message });
-      const user = requireUser(req, res);
+      const user = await requireUser(req, res);
       if (!user) return;
       const files = [...(req.files?.file || []), ...(req.files?.files || [])];
       if (!files.length) return res.status(400).json({ error: 'No file uploaded' });
@@ -424,7 +445,7 @@ app.post('/api/upload', (req, res) => {
 
 app.post('/api/import-url', async (req, res) => {
   try {
-    const user = requireUser(req, res);
+    const user = await requireUser(req, res);
     if (!user) return;
     let url;
     try { url = new URL(String(req.body.url || '')); } catch { return res.status(400).json({ error: 'Enter a full http or https link.' }); }
@@ -523,7 +544,7 @@ const TOOLS = {
 
 app.post('/api/study', async (req, res) => {
   try {
-    const user = requireUser(req, res);
+    const user = await requireUser(req, res);
     if (!user) return;
     const custom = req.body.mode === 'run' ? String(req.body.instruction || '').replace(/\s+/g, ' ').slice(0, 800) : '';
     const mode = TOOLS[req.body.mode] ? req.body.mode : (custom ? 'run' : '');
@@ -554,7 +575,7 @@ app.post('/api/study', async (req, res) => {
 
 app.post('/api/quiz', async (req, res) => {
   try {
-    const user = requireUser(req, res);
+    const user = await requireUser(req, res);
     if (!user) return;
     const topic = String(req.body.topic || 'my uploaded notes').slice(0, 500);
     const count = Math.min(10, Math.max(3, Number(req.body.count) || 5));
@@ -576,7 +597,7 @@ app.post('/api/quiz', async (req, res) => {
 
 app.get('/api/records', async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Not logged in' });
-  let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).order('created_at', { ascending: false }).limit(100);
+  let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).neq('kind', 'credit').order('created_at', { ascending: false }).limit(100);
   if (req.query.kind) query = query.eq('kind', String(req.query.kind));
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: dbError(error) });
@@ -653,7 +674,7 @@ app.patch('/api/brain/:id', async (req, res) => {
 
 app.post('/api/youtube', async (req, res) => {
   try {
-    const user = requireUser(req, res);
+    const user = await requireUser(req, res);
     if (!user) return;
     const id = String(req.body.url || '').match(/(?:v=|youtu\.be\/|shorts\/)([a-zA-Z0-9_-]{11})/);
     if (!id) return res.status(400).json({ error: 'Paste a YouTube link.' });
@@ -724,7 +745,7 @@ async function webBlock(body, query) {
 
 app.post('/api/chat', async (req, res) => {
   try {
-    const user = requireUser(req, res);
+    const user = await requireUser(req, res);
     if (!user) return;
     const message = String(req.body.message || '').trim();
     if (!message) return res.status(400).json({ error: 'Message required' });
@@ -787,7 +808,7 @@ app.delete('/api/chats/:id', async (req, res) => {
 });
 
 app.post('/api/chat/stream', async (req, res) => {
-  const user = requireUser(req, res);
+  const user = await requireUser(req, res);
   if (!user) return;
   const message = String(req.body.message || '').trim();
   if (!message) return res.status(400).json({ error: 'Message required' });
