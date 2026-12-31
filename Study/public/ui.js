@@ -19,25 +19,52 @@
   }
   window.alert = toast;
 
-  /* ---------- Press feedback: ripple + light haptic ---------- */
+  /* ---------- Liquid glass press: squish, a lens that follows the finger, jelly release ---------- */
   const pressSel = 'button, .chip, .trow, .tool, .seg b, .chips b';
+  let held = null;
+  function place(el, lens, x, y) {
+    const r = el.getBoundingClientRect();
+    const lx = x - r.left, ly = y - r.top;
+    el.style.setProperty('--mx', lx + 'px'); el.style.setProperty('--my', ly + 'px');
+    if (lens) { lens.style.setProperty('--lx', lx + 'px'); lens.style.setProperty('--ly', ly + 'px'); }
+  }
+  function release(cancelled) {
+    if (!held) return;
+    const { el, lens } = held;
+    held = null;
+    el.classList.remove('lg-press');
+    if (!reduce) {
+      el.classList.remove('lg-release'); void el.offsetWidth; el.classList.add('lg-release');
+      setTimeout(() => el.classList.remove('lg-release'), 720);
+    }
+    if (lens) { lens.classList.add('out'); setTimeout(() => lens.remove(), 720); }
+  }
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest(pressSel);
     if (!el || el.disabled) return;
-    if (navigator.vibrate && coarse) { try { navigator.vibrate(6); } catch (err) { /* ignore */ } }
-    if (reduce) return;
-    const r = el.getBoundingClientRect();
-    const size = Math.max(r.width, r.height) * 1.6;
-    const ink = document.createElement('span');
-    ink.className = 'ripple';
-    ink.style.width = ink.style.height = size + 'px';
-    ink.style.left = (e.clientX - r.left - size / 2) + 'px';
-    ink.style.top = (e.clientY - r.top - size / 2) + 'px';
+    release();
+    if (navigator.vibrate && coarse) { try { navigator.vibrate(5); } catch (err) { /* ignore */ } }
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
-    el.classList.add('has-ripple');
-    el.appendChild(ink);
-    setTimeout(() => ink.remove(), 650);
+    el.classList.add('has-lens');
+    let lens = null;
+    if (!reduce) {
+      const r = el.getBoundingClientRect();
+      lens = document.createElement('span');
+      lens.className = 'lens';
+      lens.style.setProperty('--d', Math.round(Math.min(150, Math.max(46, Math.min(r.width, r.height) * 1.5))) + 'px');
+      el.appendChild(lens);
+      requestAnimationFrame(() => lens.classList.add('in'));
+    }
+    place(el, lens, e.clientX, e.clientY);
+    el.classList.remove('lg-release');
+    el.classList.add('lg-press');
+    held = { el, lens };
   }, { passive: true });
+  document.addEventListener('pointermove', (e) => {
+    if (held) place(held.el, held.lens, e.clientX, e.clientY);
+  }, { passive: true });
+  ['pointerup', 'pointercancel', 'dragstart'].forEach((t) => document.addEventListener(t, () => release(), { passive: true }));
+  window.addEventListener('blur', () => release());
 
   /* ---------- Composer ---------- */
   const input = $('input');
@@ -94,7 +121,13 @@
       [...host.children].forEach((b) => b.classList.toggle('on', b.dataset.value === select.value));
       if (host.classList.contains('seg')) {
         const on = host.querySelector('.on');
-        if (on) { host.style.setProperty('--x', on.offsetLeft + 'px'); host.style.setProperty('--w', on.offsetWidth + 'px'); }
+        if (on) {
+          const x = on.offsetLeft + 'px';
+          if (host.style.getPropertyValue('--x') && host.style.getPropertyValue('--x') !== x) {
+            host.classList.remove('moving'); void host.offsetWidth; host.classList.add('moving');
+          }
+          host.style.setProperty('--x', x); host.style.setProperty('--w', on.offsetWidth + 'px');
+        }
       }
     });
   }
@@ -205,7 +238,7 @@
       const dark = prefs.theme === 'dark';
       $('darkToggle').checked = dark;
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = dark ? '#0d0b14' : '#ece7f5';
+      if (meta) meta.content = dark ? '#000000' : '#f4f4f4';
       paintSegs();
     },
     profile(user, who) {
