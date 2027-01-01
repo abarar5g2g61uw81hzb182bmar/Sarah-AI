@@ -468,14 +468,20 @@ app.post('/api/logout', (req, res) => {
   req.session.destroy(() => res.json({ success: true }));
 });
 
-app.get('/api/me', async (req, res) => {
+app.post('/api/guest', async (req, res) => {
   try {
     if (!req.session.user) await ensureGuest(req, res);
+    const credit = await loadCredit(req.session.user.id);
+    req.session.user.credit_used = credit.used;
+    res.json({ success: true, user: req.session.user, token: sealUser(req.session.user) });
   } catch (err) {
-    if (err.status === 401) return res.status(401).json({ error: 'Please login' });
     if (err.status === 429) return res.status(429).json({ error: 'Too many new sessions. Try again later.' });
-    return res.status(500).json({ error: 'Could not start a session' });
+    res.status(500).json({ error: 'Could not start a session' });
   }
+});
+
+app.get('/api/me', async (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { data: profile } = await supabaseAdmin.from('profiles').select('full_name').eq('id', req.session.user.id).single();
   const credit = await loadCredit(req.session.user.id);
   const credit_used = credit.used;
@@ -978,9 +984,22 @@ app.get('/favicon.ico', (req, res) => {
   res.send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111"/><circle cx="16" cy="16" r="6" fill="#fff"/></svg>');
 });
 
-app.get('/', (req, res) => res.redirect('/chat'));
-app.get('/login', (req, res) => res.redirect('/chat'));
-app.get('/signup', (req, res) => res.redirect('/chat'));
+function isGuest(user) {
+  return !user || String(user.email || '').endsWith('@guest.sarah.local');
+}
+
+app.get('/', (req, res) => {
+  if (req.session.user && !isGuest(req.session.user)) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+app.get('/login', (req, res) => {
+  if (req.session.user && !isGuest(req.session.user)) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+app.get('/signup', (req, res) => {
+  if (req.session.user && !isGuest(req.session.user)) return res.redirect('/chat');
+  res.sendFile(path.join(__dirname, 'public', 'signup.html'));
+});
 app.get('/chat', (req, res) => res.sendFile(path.join(__dirname, 'public', 'chat.html')));
 
 app.listen(PORT, () => {

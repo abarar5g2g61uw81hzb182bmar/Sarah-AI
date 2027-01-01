@@ -64,13 +64,13 @@ input:focus { border-color: rgba(0,0,0,.35); background: rgba(255,255,255,.95); 
 .eye:hover { background: rgba(var(--tint), .08); }
 .eye.on { color: var(--ink); }
 
-button.primary, a.primary, a.secondary {
+button.primary, a.primary, a.secondary, button.secondary {
   width: 100%; height: 54px; margin-top: 8px; border: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center;
   font: 700 15px "Manrope", system-ui, sans-serif; color: var(--on-solid); text-decoration: none; cursor: pointer;
   background: var(--solid); box-shadow: 0 18px 34px -14px rgba(0,0,0,.75), inset 0 1px 0 rgba(255,255,255,.25);
   transition: transform .4s var(--spring), box-shadow .3s, opacity .2s;
 }
-a.secondary { margin-top: 12px; color: var(--ink-2); background: rgba(255,255,255,.7); border: 1px solid var(--stroke); box-shadow: 0 8px 20px -10px rgba(0,0,0,.25); }
+a.secondary, button.secondary { margin-top: 12px; color: var(--ink-2); background: rgba(255,255,255,.7); border: 1px solid var(--stroke); box-shadow: 0 8px 20px -10px rgba(0,0,0,.25); }
 button.primary:hover, a.primary:hover { box-shadow: 0 22px 40px -14px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.25); }
 button.primary:disabled { opacity: .7; cursor: wait; }
 

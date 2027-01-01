@@ -19,8 +19,17 @@
       <p class="subtitle">Your premium study companion. Ask anything, learn from your own notes.</p>
       <a href="/login" class="primary">Login</a>
       <a href="/signup" class="secondary">Create Account</a>
+      <button type="button" class="secondary" id="guest">Continue as guest</button>
     </div>
   </div>
+  <script>
+    document.getElementById('guest').onclick = async () => {
+      const res = await fetch('/api/guest', { method: 'POST', credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.token) localStorage.setItem('sarah-token', data.token);
+      if (res.ok) location.href = '/chat';
+    };
+  </script>
   <script src="/liquid.js"></script>
 </body>
 </html>

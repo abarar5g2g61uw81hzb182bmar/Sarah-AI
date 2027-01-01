@@ -25,6 +25,7 @@
         <div class="pw"><input type="password" id="password" required placeholder="••••••••" /><button type="button" class="eye" aria-label="Show password" onclick="const i=document.getElementById('password');i.type=i.type==='password'?'text':'password';this.classList.toggle('on')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         <button type="submit" class="primary" id="btn">Login</button>
       </form>
+      <button type="button" class="secondary" id="guest">Continue as guest</button>
       <p class="link-text">Don't have an account? <a href="/signup">Sign up</a></p>
     </div>
   </div>
@@ -35,6 +36,8 @@
         .then((res) => res.ok ? res.json() : Promise.reject())
         .then((data) => {
           if (data.token) localStorage.setItem('sarah-token', data.token);
+          const email = (data.user && data.user.email) || '';
+          if (email.endsWith('@guest.sarah.local')) return;
           location.replace('/chat');
         })
         .catch(() => localStorage.removeItem('sarah-token'));
@@ -71,6 +74,24 @@
         error.style.display = 'block';
         btn.disabled = false;
         btn.textContent = 'Login';
+      }
+    };
+    document.getElementById('guest').onclick = async () => {
+      const error = document.getElementById('error');
+      error.style.display = 'none';
+      try {
+        const res = await fetch('/api/guest', { method: 'POST', credentials: 'include' });
+        const data = await res.json();
+        if (!res.ok) {
+          error.textContent = data.error || 'Guest login failed';
+          error.style.display = 'block';
+          return;
+        }
+        if (data.token) localStorage.setItem('sarah-token', data.token);
+        location.href = '/chat';
+      } catch {
+        error.textContent = 'Network error';
+        error.style.display = 'block';
       }
     };
   </script>
