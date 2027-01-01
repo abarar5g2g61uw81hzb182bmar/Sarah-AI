@@ -62,6 +62,7 @@ function sealUser(user) {
     id: user.id,
     email: user.email || '',
     fullName: user.fullName || '',
+    iat: Date.now(),
     exp: Date.now() + 30 * 24 * 60 * 60 * 1000
   })).toString('base64url');
   const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(body).digest('base64url');
@@ -113,13 +114,20 @@ function setUserCookie(req, res, user) {
   });
 }
 
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   if (req.path === '/' || req.path.endsWith('.html') || req.path.endsWith('.js')) res.set('Cache-Control', 'no-store');
   const header = req.headers.authorization || '';
   if (header.startsWith('Bearer ') && !openUser(header.slice(7).trim())) req.badToken = true;
   if (!req.badToken && !req.session.user) {
     const saved = userFromRequest(req);
-    if (saved) req.session.user = { id: saved.id, email: saved.email, fullName: saved.fullName, credit_used: 0 };
+    if (saved) {
+      if (!saved.iat) req.badToken = true;
+      else {
+        const cut = await revokedBefore(saved.id);
+        if (Number(saved.iat) < cut) req.badToken = true;
+        else req.session.user = { id: saved.id, email: saved.email, fullName: saved.fullName, credit_used: 0, iat: saved.iat };
+      }
+    }
   }
   next();
 });
@@ -141,6 +149,18 @@ const MODELS = new Set(['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-opus-5-
 
 function modelOf(value) {
   return MODELS.has(value) ? value : 'claude-sonnet-5-6';
+}
+
+function rejectModel(req, res) {
+  if (req.body && req.body.model && !MODELS.has(req.body.model)) {
+    res.status(400).json({ error: 'Unknown model' });
+    return true;
+  }
+  return false;
+}
+
+function creditCap(user) {
+  return String(user && user.email || '').endsWith('@guest.sarah.local') ? 8 : CREDIT_UNITS;
 }
 
 function publicError(error, fallback) {
@@ -176,20 +196,48 @@ async function saveCredit(userId, used, id) {
 }
 
 async function charge(req, usage) {
+  const cap = creditCap(req.session.user);
   const add = Math.max(1, Math.ceil(((usage?.input_tokens || 0) + (usage?.output_tokens || 0)) / 500));
   const current = await loadCredit(req.session.user.id);
-  const next = Math.min(CREDIT_UNITS, current.used + add);
+  const next = Math.min(cap, current.used + add);
   await saveCredit(req.session.user.id, next, current.id);
   req.session.user.credit_used = next;
-  return Math.min(100, Math.round((next / CREDIT_UNITS) * 100));
+  return Math.min(100, Math.round((next / cap) * 100));
+}
+
+const revokeCache = new Map();
+async function revokedBefore(userId) {
+  const hit = revokeCache.get(userId);
+  if (hit && Date.now() - hit.at < 3000) return hit.value;
+  const { data, error } = await supabaseAdmin.from('study_records').select('payload').eq('user_id', userId).eq('kind', 'session').order('created_at', { ascending: false }).limit(1).maybeSingle();
+  const value = error ? 0 : (Number(data?.payload?.revoked_before) || 0);
+  revokeCache.set(userId, { at: Date.now(), value });
+  return value;
+}
+
+async function revokeUser(userId) {
+  if (!userId) return;
+  const now = Date.now();
+  revokeCache.set(userId, { at: now, value: now });
+  const { data } = await supabaseAdmin.from('study_records').select('id').eq('user_id', userId).eq('kind', 'session').order('created_at', { ascending: false }).limit(1).maybeSingle();
+  if (data && data.id) {
+    await supabaseAdmin.from('study_records').update({ payload: { revoked_before: now }, title: 'session' }).eq('id', data.id).eq('user_id', userId);
+  } else {
+    await supabaseAdmin.from('study_records').insert({ user_id: userId, kind: 'session', title: 'session', payload: { revoked_before: now } });
+  }
+}
+
+function clientIp(req) {
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || String(req.ip || 'unknown');
 }
 
 const guestHits = new Map();
 function allowGuest(req) {
-  const ip = String(req.ip || 'unknown');
+  const ip = clientIp(req);
   const now = Date.now();
-  const recent = (guestHits.get(ip) || []).filter((time) => now - time < 60 * 60 * 1000);
-  if (recent.length >= 4) return false;
+  const recent = (guestHits.get(ip) || []).filter((time) => now - time < 24 * 60 * 60 * 1000);
+  if (recent.length >= 1) return false;
   recent.push(now);
   guestHits.set(ip, recent);
   return true;
@@ -233,9 +281,10 @@ async function requireUser(req, res) {
     res.status(401).json({ error: 'Please login' });
     return null;
   }
+  const cap = creditCap(req.session.user);
   const { used } = await loadCredit(req.session.user.id);
   req.session.user.credit_used = used;
-  if (used >= CREDIT_UNITS) {
+  if (used >= cap) {
     res.status(403).json({ error: 'Credit limit reached' });
     return null;
   }
@@ -426,7 +475,11 @@ async function ingest(userId, file, model) {
 
 app.post('/api/signup', async (req, res) => {
   try {
-    const { email, password, fullName } = req.body;
+    const email = String(req.body.email || '').trim();
+    const password = String(req.body.password || '');
+    const fullName = String(req.body.fullName || '').trim();
+    if (!email || !password) return res.status(400).json({ error: 'Email aur password daalo.' });
+    if (password.length < 6) return res.status(400).json({ error: 'Password kam se kam 6 letters ka hona chahiye.' });
     const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: fullName } } });
     if (error) return res.status(400).json({ error: error.message });
     if (data.user) {
@@ -442,11 +495,35 @@ app.post('/api/signup', async (req, res) => {
   }
 });
 
+const loginFails = new Map();
+function loginBlocked(key) {
+  const row = loginFails.get(key);
+  if (!row) return false;
+  if (Date.now() - row.start > 15 * 60 * 1000) { loginFails.delete(key); return false; }
+  return row.count >= 5;
+}
+function loginFail(key) {
+  const row = loginFails.get(key);
+  if (!row || Date.now() - row.start > 15 * 60 * 1000) {
+    loginFails.set(key, { count: 1, start: Date.now() });
+    return;
+  }
+  row.count += 1;
+}
+
 app.post('/api/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = String(req.body.email || '').trim();
+    const password = String(req.body.password || '');
+    if (!email || !password) return res.status(400).json({ error: 'Email aur password daalo.' });
+    const key = clientIp(req) + '|' + email.toLowerCase();
+    if (loginBlocked(key)) return res.status(429).json({ error: 'Too many tries. Wait 15 minutes.' });
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) return res.status(400).json({ error: error.message });
+    if (error) {
+      loginFail(key);
+      return res.status(401).json({ error: 'Invalid login credentials' });
+    }
+    loginFails.delete(key);
     const { data: profile } = await supabaseAdmin.from('profiles').select('full_name').eq('id', data.user.id).single();
     const credit = await loadCredit(data.user.id);
     req.session.user = {
@@ -462,14 +539,20 @@ app.post('/api/login', async (req, res) => {
   }
 });
 
-app.post('/api/logout', (req, res) => {
+app.post('/api/logout', async (req, res) => {
+  const saved = (!req.badToken && (req.session.user || userFromRequest(req))) || null;
+  if (saved && saved.id) await revokeUser(saved.id);
   res.clearCookie('sarah', { path: '/' });
   res.clearCookie('sarah', { path: '/', secure: true, sameSite: 'lax' });
-  req.session.destroy(() => res.json({ success: true }));
+  if (req.session) req.session.destroy(() => res.json({ success: true }));
+  else res.json({ success: true });
 });
 
 app.post('/api/guest', async (req, res) => {
   try {
+    if (readCookie(req, 'sarah-gate') !== '1') return res.status(403).json({ error: 'Open the login page first.' });
+    if (req.badToken) req.session.user = null;
+    req.badToken = false;
     if (!req.session.user) await ensureGuest(req, res);
     const credit = await loadCredit(req.session.user.id);
     req.session.user.credit_used = credit.used;
@@ -489,7 +572,7 @@ app.get('/api/me', async (req, res) => {
   req.session.user.fullName = profile?.full_name || req.session.user.fullName;
   setUserCookie(req, res, req.session.user);
   res.json({
-    user: { ...req.session.user, credit_percent: Math.min(100, Math.round((credit_used / CREDIT_UNITS) * 100)) },
+    user: { ...req.session.user, credit_percent: Math.min(100, Math.round((credit_used / creditCap(req.session.user)) * 100)) },
     token: sealUser(req.session.user)
   });
 });
@@ -580,13 +663,24 @@ app.get('/api/chats/:id', async (req, res) => {
   res.json({ chat, messages: loaded.messages });
 });
 
-function tutorRules(body) {
+function replyLanguage(body, message) {
+  const selected = body && body.language;
+  if (selected && selected !== 'hinglish') return selected;
+  const text = String(message || '');
+  if (/[\u0900-\u097F]/.test(text)) return 'hi';
+  if (/[\u0B00-\u0B7F]/.test(text)) return 'odia';
+  if (/\b(hai|hain|kya|nahi|nahin|mujhe|tumhe|aap|karo|kaise|kyun|mera|meri|bhai|sawaal|padhai|chahiye|batao|samjha|nahi)\b/i.test(text)) return 'hinglish';
+  if (/[A-Za-z]/.test(text)) return 'en';
+  return 'hinglish';
+}
+
+function tutorRules(body, message) {
   const lang = {
     en: 'Reply in English.',
     hi: 'Reply in Hindi using Devanagari.',
     odia: 'Reply in Odia.',
     hinglish: 'Reply in Hinglish using only Roman letters. Do not mix in Devanagari characters.'
-  }[body.language] || 'Reply in the same language the student used.';
+  }[replyLanguage(body, message)] || 'Reply in the same language the student used.';
   const length = { short: 'Keep it short.', detail: 'Explain with the useful detail, not filler.', exam: 'Write a marks-oriented exam answer.', line: 'Answer in one sentence.' }[body.length] || '';
   const level = body.level === 'beginner' ? 'Start from the basics.' : body.level === 'advanced' ? 'Go beyond a summary and explain the hard parts.' : '';
   const style = { friendly: 'Tone: warm.', strict: 'Tone: strict examiner.', socratic: 'Ask one guiding question, then explain.', step: 'Use numbered steps when a method is needed.', motivate: 'Be encouraging and concrete.' }[body.style] || '';
@@ -646,6 +740,7 @@ app.post('/api/study', async (req, res) => {
   try {
     const user = await requireUser(req, res);
     if (!user) return;
+    if (rejectModel(req, res)) return;
     const custom = req.body.mode === 'run' ? String(req.body.instruction || '').replace(/\s+/g, ' ').slice(0, 800) : '';
     const mode = TOOLS[req.body.mode] ? req.body.mode : (custom ? 'run' : '');
     if (!mode) return res.status(400).json({ error: 'Unknown study tool' });
@@ -656,7 +751,7 @@ app.post('/api/study', async (req, res) => {
     const userText = topic ? mode + ': ' + topic : mode + ' from my Brain';
     const system = [
       persona(),
-      tutorRules(req.body),
+      tutorRules(req.body, userText),
       guide,
       'Do not invent files, page numbers, marks, or ranks. If the Brain does not contain a fact, say so.',
       brain.text ? 'Student Brain:\n' + brain.text : 'No files are in the Brain.',
@@ -677,6 +772,7 @@ app.post('/api/quiz', async (req, res) => {
   try {
     const user = await requireUser(req, res);
     if (!user) return;
+    if (rejectModel(req, res)) return;
     const topic = String(req.body.topic || 'my uploaded notes').slice(0, 500);
     const count = Math.min(10, Math.max(3, Number(req.body.count) || 5));
     const brain = await brainContext(user.id, topic);
@@ -697,7 +793,7 @@ app.post('/api/quiz', async (req, res) => {
 
 app.get('/api/records', async (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: 'Please login' });
-  let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).not('kind', 'in', '("credit","message")').order('created_at', { ascending: false }).limit(100);
+  let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).not('kind', 'in', '("credit","message","session")').order('created_at', { ascending: false }).limit(100);
   if (req.query.kind) query = query.eq('kind', String(req.query.kind));
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: dbError(error) });
@@ -799,56 +895,61 @@ function cleanSnippet(value) {
 }
 
 function wantedWords(query) {
-  const skip = new Set(['who', 'what', 'when', 'where', 'why', 'how', 'is', 'are', 'was', 'the', 'and', 'for', 'hai', 'kaun', 'kya', 'ke', 'ki']);
+  const skip = new Set(['who', 'what', 'when', 'where', 'why', 'how', 'is', 'are', 'was', 'were', 'the', 'and', 'for', 'hai', 'kaun', 'kya', 'ke', 'ki', 'won', 'winner', 'latest', 'news', 'today', 'headline', 'current', 'did', 'does', 'with', 'from', 'that', 'this', 'final']);
   return String(query || '').toLowerCase().replace(/[^a-z0-9\u0900-\u0b7f ]/g, ' ').split(/\s+/).filter((word) => word.length > 2 && !skip.has(word));
 }
 
+function searchText(query) {
+  const words = wantedWords(query);
+  return words.join(' ') || String(query || '').slice(0, 120);
+}
+
+function keepResult(line, words) {
+  if (!words.length) return true;
+  const hay = line.toLowerCase();
+  const years = words.filter((word) => /^\d{4}$/.test(word));
+  if (years.length && !years.every((year) => hay.includes(year))) return false;
+  const rest = words.filter((word) => !/^\d{4}$/.test(word));
+  const hits = rest.filter((word) => hay.includes(word)).length;
+  return hits >= Math.max(1, Math.ceil(rest.length * 0.6));
+}
+
 async function webSnippets(query) {
-  const q = String(query || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-  const words = wantedWords(q);
+  const q = searchText(query);
+  const words = wantedWords(query);
   if (!q) return '';
   const bits = [];
-  const keep = (line) => {
-    if (!words.length) return true;
-    const hay = line.toLowerCase();
-    const hits = words.filter((word) => hay.includes(word)).length;
-    return hits >= Math.min(2, words.length);
-  };
   try {
-    const url = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=4&utf8=1&format=json&srsearch=' + encodeURIComponent(q);
+    const url = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=5&utf8=1&format=json&srsearch=' + encodeURIComponent(q);
     const res = await fetch(url, { headers: { 'User-Agent': 'SarahMamStudy/1.0 (educational)' } });
     if (res.ok) {
       const data = await res.json();
-      for (const row of (data.query && data.query.search) || []) {
-        const title = cleanSnippet(row.title);
-        const line = 'Wikipedia: ' + title + ' — ' + cleanSnippet(row.snippet) + ' — https://en.wikipedia.org/wiki/' + encodeURIComponent(title.replace(/ /g, '_'));
-        if (keep(line)) bits.push(line);
+      const rows = ((data.query && data.query.search) || []).filter((row) => keepResult(row.title + ' ' + row.snippet, words));
+      const best = rows[0];
+      if (best) {
+        const title = cleanSnippet(best.title);
+        try {
+          const summaryRes = await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(title.replace(/ /g, '_')), { headers: { 'User-Agent': 'SarahMamStudy/1.0 (educational)' } });
+          if (summaryRes.ok) {
+            const summary = await summaryRes.json();
+            if (summary.extract) bits.push('Wikipedia: ' + title + ' — ' + cleanSnippet(summary.extract).slice(0, 700) + ' — ' + (summary.content_urls && summary.content_urls.desktop && summary.content_urls.desktop.page || ''));
+          }
+        } catch (err) { /* summary is optional */ }
+        if (!bits.length) bits.push('Wikipedia: ' + title + ' — ' + cleanSnippet(best.snippet));
       }
     }
   } catch (err) { /* try the next source */ }
   try {
-    const res = await fetch('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q), { headers: { 'User-Agent': 'Mozilla/5.0' } });
-    if (res.ok) {
-      const html = await res.text();
-      for (const block of html.split('class="result__body"').slice(1, 5)) {
-        const title = cleanSnippet((block.match(/class="result__a"[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
-        const snip = cleanSnippet((block.match(/class="result__snippet"[^>]*>([\s\S]*?)<\/a>/) || [])[1]);
-        const line = title + (snip ? ' — ' + snip : '');
-        if (title && keep(line)) bits.push(line);
-      }
-    }
-  } catch (err) { /* search is optional */ }
-  try {
     const res = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-IN&gl=IN&ceid=IN:en', { headers: { 'User-Agent': 'SarahMamStudy/1.0' } });
     if (res.ok) {
       const xml = await res.text();
-      for (const item of [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 4)) {
+      for (const item of [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 5)) {
         const title = cleanSnippet((item[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1]);
-        if (title) bits.push('News: ' + title);
+        if (title && keepResult(title, words)) bits.push('News: ' + title);
       }
     }
   } catch (err) { /* news is optional */ }
-  return bits.slice(0, 6).join('\n');
+  return bits.slice(0, 4).join('\n');
 }
 
 async function webBlock(body, query) {
@@ -882,6 +983,7 @@ app.post('/api/chat', async (req, res) => {
     if (!user) return;
     const message = String(req.body.message || '').trim();
     if (!message) return res.status(400).json({ error: 'Message required' });
+    if (rejectModel(req, res)) return;
     const earlier = await previousTurns(user.id, req.body.chatId || '');
     if (earlier.missing) return res.status(404).json({ error: 'Chat not found' });
     const brainOnly = req.body.knowledge === 'brain';
@@ -889,7 +991,7 @@ app.post('/api/chat', async (req, res) => {
     const guide = String(req.body.guide || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     const system = [
       persona(),
-      tutorRules(req.body),
+      tutorRules(req.body, message),
       guide,
       brainRule(brain, brainOnly),
       await webBlock(req.body, message)
@@ -912,7 +1014,7 @@ app.get('/api/home', async (req, res) => {
   const [files, chats, records] = await Promise.all([
     supabaseAdmin.from('brain_files').select('id, filename, file_type, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(6),
     supabaseAdmin.from('chats').select('id, title, updated_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(6),
-    supabaseAdmin.from('study_records').select('kind, title, payload, created_at').eq('user_id', userId).not('kind', 'in', '("credit","message")').order('created_at', { ascending: false }).limit(80)
+    supabaseAdmin.from('study_records').select('kind, title, payload, created_at').eq('user_id', userId).not('kind', 'in', '("credit","message","session")').order('created_at', { ascending: false }).limit(80)
   ]);
   const rows = records.data || [];
   const quizzes = rows.filter((row) => row.kind === 'quiz' && row.payload && row.payload.total);
@@ -941,6 +1043,7 @@ app.post('/api/chat/stream', async (req, res) => {
   if (!user) return;
   const message = String(req.body.message || '').trim();
   if (!message) return res.status(400).json({ error: 'Message required' });
+  if (rejectModel(req, res)) return;
   const earlier = await previousTurns(user.id, req.body.chatId || '');
   if (earlier.missing) return res.status(404).json({ error: 'Chat not found' });
   res.setHeader('Content-Type', 'text/event-stream');
@@ -953,7 +1056,7 @@ app.post('/api/chat/stream', async (req, res) => {
     const guide = String(req.body.guide || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     const system = [
       persona(),
-      tutorRules(req.body),
+      tutorRules(req.body, message),
       guide,
       brainRule(brain, brainOnly),
       await webBlock(req.body, message)
@@ -988,15 +1091,28 @@ function isGuest(user) {
   return !user || String(user.email || '').endsWith('@guest.sarah.local');
 }
 
+function setGate(req, res) {
+  res.cookie('sarah-gate', '1', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: req.secure === true,
+    maxAge: 60 * 60 * 1000,
+    path: '/'
+  });
+}
+
 app.get('/', (req, res) => {
+  setGate(req, res);
   if (req.session.user && !isGuest(req.session.user)) return res.redirect('/chat');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 app.get('/login', (req, res) => {
+  setGate(req, res);
   if (req.session.user && !isGuest(req.session.user)) return res.redirect('/chat');
   res.sendFile(path.join(__dirname, 'public', 'login.html'));
 });
 app.get('/signup', (req, res) => {
+  setGate(req, res);
   if (req.session.user && !isGuest(req.session.user)) return res.redirect('/chat');
   res.sendFile(path.join(__dirname, 'public', 'signup.html'));
 });
