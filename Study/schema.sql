@@ -29,6 +29,7 @@ create table if not exists public.messages (
 );
 
 alter table public.messages add column if not exists user_id uuid references auth.users(id) on delete cascade;
+alter table public.messages add column if not exists chat_id uuid references public.chats(id) on delete cascade;
 
 grant usage on schema public to anon, authenticated, service_role;
 grant all on table public.brain_files to service_role;

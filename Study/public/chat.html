@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/ui.css" />
 </head>
-<body class="light">
+<body class="night">
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       
@@ -155,7 +155,7 @@
       <div class="group">
         <p class="glabel">Model</p>
         <div class="seg" data-for="model"></div>
-        <select id="model" class="native" aria-label="Model">
+        <select id="model" class="native" hidden aria-hidden="true" tabindex="-1" aria-label="Model">
           <option value="claude-haiku-5-5">Basic</option>
           <option value="claude-sonnet-5-6" selected>Normal</option>
           <option value="claude-opus-5-6">Pro</option>
@@ -163,7 +163,7 @@
         </select>
         <p class="glabel">Answer style</p>
         <div class="chips" data-for="studyMode"></div>
-        <select id="studyMode" class="native" aria-label="Study mode">
+        <select id="studyMode" class="native" hidden aria-hidden="true" tabindex="-1" aria-label="Study mode">
           <option value="chat">Chat</option>
           <option value="tutor">Tutor</option>
           <option value="notes">Notes</option>
@@ -191,7 +191,7 @@
         <button type="button" data-tab="voice"><span class="ti"><svg width="20" height="20"><use href="#i-audio"/></svg></span>Voice</button>
         <button type="button" data-tab="progress"><span class="ti"><svg width="20" height="20"><use href="#i-chart"/></svg></span>Progress</button>
         <button type="button" data-tab="career"><span class="ti"><svg width="20" height="20"><use href="#i-compass"/></svg></span>Career</button>
-        <button type="button" id="toolsBtn" class="wide"><span class="ti"><svg width="20" height="20"><use href="#i-grid"/></svg></span>All 660 Tools</button>
+        <button type="button" id="toolsBtn" class="wide"><span class="ti"><svg width="20" height="20"><use href="#i-grid"/></svg></span>Study tools</button>
       </div>
 
       <p class="glabel out">Add to Brain</p>
@@ -219,7 +219,7 @@
       <div class="group">
         <div class="prow"><span class="ti"><svg width="18" height="18"><use href="#i-lang"/></svg></span><b>Language</b></div>
         <div class="seg" data-for="langPick"></div>
-        <select id="langPick" class="native" aria-label="Language">
+        <select id="langPick" class="native" hidden aria-hidden="true" tabindex="-1" aria-label="Language">
           <option value="hinglish">Hinglish</option>
           <option value="en">English</option>
           <option value="hi">Hindi</option>
@@ -331,10 +331,11 @@
       const res = await fetch(url, { credentials:'include', ...opt, headers });
       const data = await res.json().catch(() => ({}));
       if (data.token) localStorage.setItem('sarah-token', data.token);
-      if (res.status === 401) {
+      if (res.status === 401 && !(opt && opt._retried)) {
         localStorage.removeItem('sarah-token');
-        throw new Error('Please login');
+        return api(url, Object.assign({}, opt, { _retried: true }));
       }
+      if (res.status === 401) throw new Error('Please login');
       if (!res.ok) throw new Error(data.error || 'Request failed');
       return data;
     }
@@ -350,16 +351,34 @@
       }));
       localStorage.setItem('sarah-open', JSON.stringify({ chatId, bubbles }));
     }
-    function plain(text) {
-      return String(text || '').replace(/\*\*/g, '').replace(/^#{1,6} /gm, '');
+    function renderRich(text) {
+      const esc = String(text || '').replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>');
+      return esc.split('```').map((part, i) => {
+        if (i % 2 === 1) return '<pre><code>' + part.replace(/^\w*\n/, '') + '</code></pre>';
+        const withRows = part.replace(/^\|(.+)\|\s*$/gm, (line) => '<tr>' + line.split('|').filter((cell) => cell.trim()).map((cell) => '<td>' + cell.trim() + '</td>').join('') + '</tr>');
+        return withRows
+          .replace(/(?:<tr>[\s\S]*?<\/tr>\s*)+/g, (rows) => '<table>' + rows + '</table>')
+          .replace(/`([^`]+)`/g, '<code>$1</code>')
+          .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+          .replace(/^#{1,3} (.+)$/gm, '<h3>$1</h3>')
+          .replace(/^(?:- |\* )(.+)$/gm, '<li>$1</li>')
+          .replace(/(?:<li>[\s\S]*?<\/li>\s*)+/g, (items) => '<ul>' + items + '</ul>')
+          .replace(/\n/g, '<br>');
+      }).join('');
     }
     function bubble(role, text) {
       showThread();
       const el = document.createElement('div');
       el.className = 'bubble ' + role;
-      el.textContent = plain(text);
+      if (role === 'assistant') el.innerHTML = renderRich(text);
+      else el.textContent = text;
       msgs.appendChild(el);
       msgs.scrollTop = msgs.scrollHeight;
+    }
+    function setChatTitle(text) {
+      const el = document.getElementById('chatTitle');
+      const clean = String(text || '').replace(/\s+/g, ' ').trim();
+      if (el && clean) el.textContent = clean.slice(0, 42);
     }
     function payload() {
       return { model: document.getElementById('model').value, language: prefs.language, length: prefs.length, level: prefs.level, style: prefs.style, knowledge: prefs.knowledge, web: !!document.getElementById('webToggle').checked, chatId };
@@ -373,9 +392,7 @@
         if (whoEl) whoEl.textContent = who + ', just type your question and get an answer in seconds.';
         const saved = await api('/api/settings').catch(() => ({ settings:{} }));
         Object.assign(prefs, saved.settings || {});
-        if (!saved.settings || !saved.settings.theme) prefs.theme = 'light';
         paintModes();
-        document.body.classList.toggle('night', prefs.theme === 'dark');
         const lang = document.getElementById('langPick');
         if (lang && prefs.language) lang.value = prefs.language;
         document.getElementById('brainToggle').checked = prefs.knowledge !== 'off';
@@ -393,7 +410,7 @@
     }
     boot();
     document.getElementById('logout').onclick = async () => { localStorage.removeItem('sarah-token'); localStorage.removeItem('sarah-open'); localStorage.removeItem('sarah-chats'); await fetch('/api/logout', { method:'POST', credentials:'include' }); location.href = '/chat'; };
-    document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; localStorage.removeItem('sarah-open'); msgs.innerHTML = ''; msgs.classList.remove('show'); document.body.classList.remove('chatting'); document.getElementById('hero').classList.remove('hide'); tab('chat'); closeMenu(); };
+    document.getElementById('newChat').onclick = () => { chatId = null; lastUser = ''; localStorage.removeItem('sarah-open'); msgs.innerHTML = ''; msgs.classList.remove('show'); document.body.classList.remove('chatting'); document.getElementById('hero').classList.remove('hide'); const title = document.getElementById('chatTitle'); if (title) title.textContent = 'Chat In Progress'; tab('chat'); closeMenu(); };
     function cleanSaved(role, text) {
       if (role !== 'user') return text;
       return String(text || '')
@@ -405,6 +422,8 @@
       chatId = id;
       msgs.innerHTML = '';
       (data.messages || []).forEach(m => bubble(m.role === 'user' ? 'user' : 'assistant', cleanSaved(m.role, m.content)));
+      const first = (data.messages || []).find(m => m.role === 'user');
+      if (first) setChatTitle(cleanSaved('user', first.content));
       if (!(data.messages || []).length) { msgs.classList.remove('show'); document.getElementById('hero').classList.remove('hide'); }
       tab('chat'); closeMenu(); remember();
     }
@@ -554,9 +573,15 @@
     async function sendText(text) {
       if (!text || busy) return;
       const asked = text;
-      busy = true; document.body.classList.add('busy'); lastUser = asked; bubble('user', asked);
+      busy = true; document.body.classList.add('busy'); lastUser = asked; bubble('user', asked); setChatTitle(asked);
       const mode = document.getElementById('studyMode').value;
-      const prefix = { tutor:'Teach this step by step and end with one check question. ', notes:'Write study notes with headings and a short recap. ', quiz:'Write 5 practice questions and put the answers after them. ', exam:'Write this as a marks-oriented exam answer. ', plan:'Make a practical study plan from this request. ' }[mode] || '';
+      const prefix = {
+        tutor: 'The student picked Tutor. Teach the request. If they asked for something else, do that instead.',
+        notes: 'The student picked Notes. Write notes when that fits. Otherwise answer the request.',
+        quiz: 'The student picked Quiz. If they want a quiz, use the number of questions they asked for, or 5 if they gave none. Show the questions first and put the answer key in one block at the end. If they did not ask for a quiz, just answer.',
+        exam: 'The student picked Exam. Write a marks-oriented answer when that fits.',
+        plan: 'The student picked Planner. Make a practical plan when that fits.'
+      }[mode] || '';
       const think = document.getElementById('thinkToggle').checked ? 'Think in steps, then give the final answer. ' : '';
       const guide = (think + prefix).trim();
       const el = document.createElement('div');
@@ -582,11 +607,11 @@
             const line = part.split('\n').find(l => l.startsWith('data: '));
             if (!line) continue;
             const data = JSON.parse(line.slice(6));
-            if (data.text) { el.dataset.raw = (el.dataset.raw || '') + data.text; el.textContent = plain(el.dataset.raw); msgs.scrollTop = msgs.scrollHeight; }
+            if (data.text) { el.dataset.raw = (el.dataset.raw || '') + data.text; el.innerHTML = renderRich(el.dataset.raw); msgs.scrollTop = msgs.scrollHeight; }
             if (data.chatId) chatId = data.chatId;
-            if (data.historyError) el.textContent += '\n\n' + data.historyError;
+            if (data.historyError) { el.dataset.raw = (el.dataset.raw || '') + '\n\n' + data.historyError; el.innerHTML = renderRich(el.dataset.raw); }
             if (data.credit_percent !== undefined) document.getElementById('credit').textContent = data.credit_percent + '% used';
-            if (data.error) el.textContent += '\n' + data.error;
+            if (data.error) { el.dataset.raw = (el.dataset.raw || '') + '\n' + data.error; el.innerHTML = renderRich(el.dataset.raw); }
           }
         }
         if (!el.textContent) el.textContent = 'No reply.';
@@ -725,7 +750,7 @@
       const box = document.getElementById('progress');
       box.innerHTML = '<div class="card"><strong>Your progress</strong><p>Average quiz score: ' + avg + '%</p><p>Quizzes: ' + quizzes.length + '</p><p>Tasks finished: ' + done + '</p><p>Focus minutes logged: ' + focus + '</p><p class="muted">These numbers come only from quizzes, finished tasks, and pomodoros saved on your account.</p><p class="muted">' + (data.error || '') + '</p></div>';
     }
-    const tools = window.SARAH_FEATURES || [];
+    const studentTools = (window.SARAH_FEATURES || []).filter(f => !/admin|design system|liquid glass|android|parent dashboard|teacher dashboard|phase 6|ecosystem/i.test(f.section + ' ' + f.name));
     async function runFeature(feature) {
       if (feature.kind === 'upload') return document.getElementById('files').click();
       if (feature.kind === 'folder') return document.getElementById('folder').click();
@@ -765,13 +790,13 @@
     function paintTools() {
       const box = document.getElementById('tools');
       if (box.dataset.ready) return; box.dataset.ready = '1';
-      box.innerHTML = '<div class="card"><strong>All ' + tools.length + ' study features</strong><p class="muted">Search, then tap. Upload, quiz, plan, and settings open the real tool. The rest ask Sarah from your Brain and save in History.</p><input id="featureSearch" placeholder="Search features" /><input id="toolTopic" placeholder="Optional topic" style="margin-top:8px" /><div id="toolGrid"></div></div><div class="card"><strong>Calculator</strong><input id="calc" placeholder="(12+8)*2" /><p id="calcOut"></p></div><div class="card"><strong>Unit converter</strong><div class="row"><input id="unitValue" value="1" /><select id="unit"><option value="km-m">km to m</option><option value="m-cm">m to cm</option><option value="kg-g">kg to g</option><option value="c-f">C to F</option><option value="f-c">F to C</option></select><button class="ghost" id="convert" type="button">Convert</button></div><p id="unitOut"></p></div>';
+      box.innerHTML = '<div class="card"><strong>Study tools</strong><p class="muted">Search, then tap. Upload, quiz, plan, and settings open the real tool. A study tool asks Sarah and saves the answer in History.</p><input id="featureSearch" placeholder="Search features" /><input id="toolTopic" placeholder="Optional topic" style="margin-top:8px" /><div id="toolGrid"></div></div><div class="card"><strong>Calculator</strong><input id="calc" placeholder="(12+8)*2" /><p id="calcOut"></p></div><div class="card"><strong>Unit converter</strong><div class="row"><input id="unitValue" value="1" /><select id="unit"><option value="km-m">km to m</option><option value="m-cm">m to cm</option><option value="kg-g">kg to g</option><option value="c-f">C to F</option><option value="f-c">F to C</option></select><button class="ghost" id="convert" type="button">Convert</button></div><p id="unitOut"></p></div>';
       const grid = document.getElementById('toolGrid');
       function draw() {
         const q = document.getElementById('featureSearch').value.toLowerCase();
         grid.innerHTML = '';
         let last = '';
-        tools.filter(f => (f.name + f.section).toLowerCase().includes(q)).forEach(feature => {
+        studentTools.filter(f => (f.name + f.section).toLowerCase().includes(q)).forEach(feature => {
           if (feature.section !== last) {
             last = feature.section;
             const h = document.createElement('p'); h.className = 'muted'; h.textContent = feature.section; grid.appendChild(h);

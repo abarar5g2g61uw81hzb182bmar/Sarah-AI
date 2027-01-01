@@ -14,6 +14,7 @@ const Anthropic = require('@anthropic-ai/sdk');
 const persona = require('./persona');
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3001;
 
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY);
@@ -114,7 +115,9 @@ function setUserCookie(req, res, user) {
 
 app.use((req, res, next) => {
   if (req.path === '/' || req.path.endsWith('.html') || req.path.endsWith('.js')) res.set('Cache-Control', 'no-store');
-  if (!req.session.user) {
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Bearer ') && !openUser(header.slice(7).trim())) req.badToken = true;
+  if (!req.badToken && !req.session.user) {
     const saved = userFromRequest(req);
     if (saved) req.session.user = { id: saved.id, email: saved.email, fullName: saved.fullName, credit_used: 0 };
   }
@@ -148,6 +151,8 @@ function publicError(error, fallback) {
 
 function dbError(error) {
   const message = error?.message || 'Database error';
+  console.error(message);
+  if (/schema cache|column .* does not exist/i.test(message)) return 'That could not be saved.';
   if (/permission denied/i.test(message)) {
     return message + ' — run Study/schema.sql in the Supabase SQL editor, then redeploy.';
   }
@@ -179,8 +184,29 @@ async function charge(req, usage) {
   return Math.min(100, Math.round((next / CREDIT_UNITS) * 100));
 }
 
+const guestHits = new Map();
+function allowGuest(req) {
+  const ip = String(req.ip || 'unknown');
+  const now = Date.now();
+  const recent = (guestHits.get(ip) || []).filter((time) => now - time < 60 * 60 * 1000);
+  if (recent.length >= 4) return false;
+  recent.push(now);
+  guestHits.set(ip, recent);
+  return true;
+}
+
 async function ensureGuest(req, res) {
   if (req.session.user) return req.session.user;
+  if (req.badToken) {
+    const err = new Error('bad');
+    err.status = 401;
+    throw err;
+  }
+  if (!allowGuest(req)) {
+    const err = new Error('rate');
+    err.status = 429;
+    throw err;
+  }
   const email = 'guest-' + crypto.randomBytes(6).toString('hex') + '@guest.sarah.local';
   const password = crypto.randomBytes(18).toString('base64url');
   const { data, error } = await supabaseAdmin.auth.admin.createUser({
@@ -199,10 +225,12 @@ async function ensureGuest(req, res) {
 }
 
 async function requireUser(req, res) {
-  try {
-    if (!req.session.user) await ensureGuest(req, res);
-  } catch (err) {
-    res.status(500).json({ error: 'Could not start a session' });
+  if (req.badToken) {
+    res.status(401).json({ error: 'Please login' });
+    return null;
+  }
+  if (!req.session.user) {
+    res.status(401).json({ error: 'Please login' });
     return null;
   }
   const { used } = await loadCredit(req.session.user.id);
@@ -258,24 +286,48 @@ function splitChunks(text) {
   return chunks.filter(Boolean);
 }
 
+async function saveMessages(userId, chatId, userText, reply) {
+  const { error } = await supabaseAdmin.from('messages').insert([
+    { chat_id: chatId, user_id: userId, role: 'user', content: userText },
+    { chat_id: chatId, user_id: userId, role: 'assistant', content: reply }
+  ]);
+  if (!error) return '';
+  console.error('messages insert', error.message);
+  const backup = await supabaseAdmin.from('study_records').insert([
+    { user_id: userId, kind: 'message', title: chatId, payload: { role: 'user', content: userText } },
+    { user_id: userId, kind: 'message', title: chatId, payload: { role: 'assistant', content: reply } }
+  ]);
+  if (backup.error) {
+    console.error('message backup', backup.error.message);
+    return 'Chat save nahi ho payi.';
+  }
+  return '';
+}
+
+async function loadMessages(userId, chatId) {
+  const primary = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', chatId).order('created_at');
+  if (!primary.error) return { messages: primary.data || [], warning: '' };
+  console.error('messages read', primary.error.message);
+  const backup = await supabaseAdmin.from('study_records').select('payload, created_at').eq('user_id', userId).eq('kind', 'message').eq('title', chatId).order('created_at');
+  if (backup.error) return { messages: [], warning: 'Chat save nahi ho payi.' };
+  return { messages: (backup.data || []).map((row) => ({ role: row.payload && row.payload.role, content: row.payload && row.payload.content })).filter((row) => row.role && row.content), warning: '' };
+}
+
 async function saveExchange(userId, chatId, title, userText, reply) {
-  let id = chatId;
-  let warning = '';
-  if (!id) {
-    const { data, error } = await supabaseAdmin.from('chats').insert({ user_id: userId, title: title.slice(0, 80) }).select().single();
-    if (error) return { id: null, warning: dbError(error) };
-    id = data?.id;
-  } else {
-    const { error } = await supabaseAdmin.from('chats').update({ updated_at: new Date().toISOString(), title: String(title || '').slice(0, 80) }).eq('id', id).eq('user_id', userId);
-    if (error) warning = dbError(error);
-  }
+  let id = chatId || null;
   if (id) {
-    const { error } = await supabaseAdmin.from('messages').insert([
-      { chat_id: id, user_id: userId, role: 'user', content: userText },
-      { chat_id: id, user_id: userId, role: 'assistant', content: reply }
-    ]);
-    if (error) warning = dbError(error);
+    const { data, error } = await supabaseAdmin.from('chats').select('id').eq('id', id).eq('user_id', userId).maybeSingle();
+    if (error || !data) return { id: null, missing: true, warning: '' };
+    await supabaseAdmin.from('chats').update({ updated_at: new Date().toISOString() }).eq('id', id).eq('user_id', userId);
+  } else {
+    const { data, error } = await supabaseAdmin.from('chats').insert({ user_id: userId, title: String(title || 'Chat').slice(0, 80) }).select().single();
+    if (error || !data) {
+      console.error('chat insert', error && error.message);
+      return { id: null, warning: 'Chat save nahi ho payi.' };
+    }
+    id = data.id;
   }
+  const warning = await saveMessages(userId, id, userText, reply);
   return { id, warning };
 }
 
@@ -420,6 +472,8 @@ app.get('/api/me', async (req, res) => {
   try {
     if (!req.session.user) await ensureGuest(req, res);
   } catch (err) {
+    if (err.status === 401) return res.status(401).json({ error: 'Please login' });
+    if (err.status === 429) return res.status(429).json({ error: 'Too many new sessions. Try again later.' });
     return res.status(500).json({ error: 'Could not start a session' });
   }
   const { data: profile } = await supabaseAdmin.from('profiles').select('full_name').eq('id', req.session.user.id).single();
@@ -491,41 +545,56 @@ app.post('/api/import-url', async (req, res) => {
 });
 
 app.get('/api/brain', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { data, error } = await supabaseAdmin.from('brain_files').select('id, filename, file_type, size, created_at').eq('user_id', req.session.user.id).order('created_at', { ascending: false });
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ files: data || [] });
 });
 
 app.delete('/api/brain/:id', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { error } = await supabaseAdmin.from('brain_files').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ success: true });
 });
 
 app.get('/api/chats', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { data, error } = await supabaseAdmin.from('chats').select('id, title, updated_at').eq('user_id', req.session.user.id).order('updated_at', { ascending: false });
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ chats: data || [] });
 });
 
 app.get('/api/chats/:id', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { data: chat, error } = await supabaseAdmin.from('chats').select('*').eq('id', req.params.id).eq('user_id', req.session.user.id).single();
   if (error || !chat) return res.status(404).json({ error: 'Chat not found' });
-  const { data: msgs, error: msgError } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.params.id).order('created_at');
-  if (msgError) return res.status(500).json({ error: dbError(msgError) });
-  res.json({ chat, messages: msgs || [] });
+  const loaded = await loadMessages(req.session.user.id, req.params.id);
+  if (loaded.warning) return res.status(500).json({ error: loaded.warning });
+  res.json({ chat, messages: loaded.messages });
 });
 
 function tutorRules(body) {
-  const lang = { en: 'Reply in English.', hi: 'Reply in Hindi.', hinglish: 'Reply in Hinglish.', odia: 'Reply in Odia.' }[body.language] || 'Match the student language.';
-  const length = { short: 'Keep it short.', detail: 'Explain in detail with examples.', exam: 'Write a marks-oriented exam answer.', line: 'Answer in one sentence.' }[body.length] || '';
+  const lang = {
+    en: 'Reply in English.',
+    hi: 'Reply in Hindi using Devanagari.',
+    odia: 'Reply in Odia.',
+    hinglish: 'Reply in Hinglish using only Roman letters. Do not mix in Devanagari characters.'
+  }[body.language] || 'Reply in the same language the student used.';
+  const length = { short: 'Keep it short.', detail: 'Explain with the useful detail, not filler.', exam: 'Write a marks-oriented exam answer.', line: 'Answer in one sentence.' }[body.length] || '';
   const level = body.level === 'beginner' ? 'Start from the basics.' : body.level === 'advanced' ? 'Go beyond a summary and explain the hard parts.' : '';
-  const style = { friendly: 'Tone: warm.', strict: 'Tone: strict examiner.', socratic: 'Ask one guiding question, then explain.', step: 'Use numbered steps.', motivate: 'Be encouraging and concrete.' }[body.style] || '';
-  return [lang, length, level, style, 'Write plain sentences. Do not use asterisks, markdown, or hash headings.'].filter(Boolean).join(' ');
+  const style = { friendly: 'Tone: warm.', strict: 'Tone: strict examiner.', socratic: 'Ask one guiding question, then explain.', step: 'Use numbered steps when a method is needed.', motivate: 'Be encouraging and concrete.' }[body.style] || '';
+  const today = new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return [
+    'Today is ' + today + ' in Asia/Kolkata. Use this when the student asks the date.',
+    lang,
+    length,
+    level,
+    style,
+    'If the student asks for a specific length, number of questions, or format, follow that instead of the style setting.',
+    'Use markdown for code, tables, and lists when it helps.',
+    'Do not add a disclaimer about school knowledge or missing files unless the student asks where the answer came from.'
+  ].filter(Boolean).join(' ');
 }
 
 function bodyTokens(length) {
@@ -621,8 +690,8 @@ app.post('/api/quiz', async (req, res) => {
 });
 
 app.get('/api/records', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
-  let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).neq('kind', 'credit').order('created_at', { ascending: false }).limit(100);
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
+  let query = supabaseAdmin.from('study_records').select('id, kind, title, payload, created_at').eq('user_id', req.session.user.id).not('kind', 'in', '("credit","message")').order('created_at', { ascending: false }).limit(100);
   if (req.query.kind) query = query.eq('kind', String(req.query.kind));
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: dbError(error) });
@@ -630,7 +699,7 @@ app.get('/api/records', async (req, res) => {
 });
 
 app.post('/api/records', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const kind = String(req.body.kind || '').slice(0, 40);
   if (!kind) return res.status(400).json({ error: 'Kind required' });
   const { data, error } = await supabaseAdmin.from('study_records').insert({
@@ -644,21 +713,21 @@ app.post('/api/records', async (req, res) => {
 });
 
 app.delete('/api/records/:id', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { error } = await supabaseAdmin.from('study_records').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ success: true });
 });
 
 app.get('/api/settings', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { data, error } = await supabaseAdmin.from('study_settings').select('data').eq('user_id', req.session.user.id).maybeSingle();
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ settings: (data && data.data) || {} });
 });
 
 app.post('/api/settings', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const data = req.body.settings && typeof req.body.settings === 'object' ? req.body.settings : {};
   const { error } = await supabaseAdmin.from('study_settings').upsert({ user_id: req.session.user.id, data });
   if (error) return res.status(500).json({ error: dbError(error) });
@@ -666,7 +735,7 @@ app.post('/api/settings', async (req, res) => {
 });
 
 app.get('/api/brain/export', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { data, error } = await supabaseAdmin.from('brain_files').select('filename, file_type, extracted_text, created_at').eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.setHeader('Content-Disposition', 'attachment; filename="sarah-brain.json"');
@@ -674,14 +743,14 @@ app.get('/api/brain/export', async (req, res) => {
 });
 
 app.get('/api/brain/:id', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { data, error } = await supabaseAdmin.from('brain_files').select('id, filename, file_type, extracted_text, created_at').eq('id', req.params.id).eq('user_id', req.session.user.id).single();
   if (error || !data) return res.status(404).json({ error: 'File not found' });
   res.json({ file: data });
 });
 
 app.patch('/api/brain/:id', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const text = String(req.body.extracted_text ?? '');
   const patch = {};
   if (req.body.extracted_text != null) patch.extracted_text = text.slice(0, 40000);
@@ -733,7 +802,12 @@ async function webSnippets(query) {
   const words = wantedWords(q);
   if (!q) return '';
   const bits = [];
-  const keep = (line) => words.length === 0 || words.every((word) => line.toLowerCase().includes(word));
+  const keep = (line) => {
+    if (!words.length) return true;
+    const hay = line.toLowerCase();
+    const hits = words.filter((word) => hay.includes(word)).length;
+    return hits >= Math.min(2, words.length);
+  };
   try {
     const url = 'https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=4&utf8=1&format=json&srsearch=' + encodeURIComponent(q);
     const res = await fetch(url, { headers: { 'User-Agent': 'SarahMamStudy/1.0 (educational)' } });
@@ -758,6 +832,16 @@ async function webSnippets(query) {
       }
     }
   } catch (err) { /* search is optional */ }
+  try {
+    const res = await fetch('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=en-IN&gl=IN&ceid=IN:en', { headers: { 'User-Agent': 'SarahMamStudy/1.0' } });
+    if (res.ok) {
+      const xml = await res.text();
+      for (const item of [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].slice(0, 4)) {
+        const title = cleanSnippet((item[1].match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/) || [])[1]);
+        if (title) bits.push('News: ' + title);
+      }
+    }
+  } catch (err) { /* news is optional */ }
   return bits.slice(0, 6).join('\n');
 }
 
@@ -765,7 +849,25 @@ async function webBlock(body, query) {
   if (!body || body.web !== true) return '';
   const text = await webSnippets(query);
   if (!text) return 'Web search was on, but no page named this exact subject. Say that in one or two plain sentences. Do not guess a similar name. Do not use asterisks.';
-  return 'Live web results. Answer only from these lines. If a line is about a different person, ignore it. If these lines do not name the exact subject, say the search did not find that person. Do not guess. Write plain sentences, no asterisks:\n' + text;
+  return 'Live web results. Use a result only when it answers the question, and name the source. If none of these lines answer it, say the search did not find it. Do not guess a different person.\n' + text;
+}
+
+async function previousTurns(userId, chatId) {
+  if (!chatId) return { previous: [], missing: false };
+  const { data, error } = await supabaseAdmin.from('chats').select('id').eq('id', chatId).eq('user_id', userId).maybeSingle();
+  if (error || !data) return { previous: [], missing: true };
+  const loaded = await loadMessages(userId, chatId);
+  const previous = (loaded.messages || []).slice(-12).map((row) => ({
+    role: row.role === 'assistant' ? 'assistant' : 'user',
+    content: String(row.content || '')
+  })).filter((row) => row.content);
+  return { previous, missing: false };
+}
+
+function brainRule(brain, brainOnly) {
+  if (brainOnly) return 'Use only the Brain. If it does not contain the answer, say that in one short sentence. Do not invent it.';
+  if (brain.text) return 'Student Brain. Name the file when you use it:\n\n' + brain.text;
+  return '';
 }
 
 app.post('/api/chat', async (req, res) => {
@@ -774,23 +876,19 @@ app.post('/api/chat', async (req, res) => {
     if (!user) return;
     const message = String(req.body.message || '').trim();
     if (!message) return res.status(400).json({ error: 'Message required' });
+    const earlier = await previousTurns(user.id, req.body.chatId || '');
+    if (earlier.missing) return res.status(404).json({ error: 'Chat not found' });
     const brainOnly = req.body.knowledge === 'brain';
     const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id, message);
-    let previous = [];
-    if (req.body.chatId) {
-      const { data } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.body.chatId).order('created_at');
-      previous = (data || []).slice(-12).map((m) => ({ role: m.role, content: m.content }));
-    }
     const guide = String(req.body.guide || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     const system = [
       persona(),
       tutorRules(req.body),
       guide,
-      brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
-      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.',
+      brainRule(brain, brainOnly),
       await webBlock(req.body, message)
     ].filter(Boolean).join('\n\n');
-    const result = await askClaude(modelOf(req.body.model), system, [...previous, { role: 'user', content: message }], bodyTokens(req.body.length));
+    const result = await askClaude(modelOf(req.body.model), system, [...earlier.previous, { role: 'user', content: message }], bodyTokens(req.body.length));
     const saved = await saveExchange(user.id, req.body.chatId || null, message, message, result.reply);
     const credit_percent = await charge(req, result.usage);
     res.json({ reply: result.reply, chatId: saved.id, historyError: saved.warning || brain.warning || '', credit_percent });
@@ -803,12 +901,12 @@ app.post('/api/chat', async (req, res) => {
 app.get('/api/health', (req, res) => res.json({ ok: true, service: 'sarah-mam' }));
 
 app.get('/api/home', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const userId = req.session.user.id;
   const [files, chats, records] = await Promise.all([
     supabaseAdmin.from('brain_files').select('id, filename, file_type, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(6),
     supabaseAdmin.from('chats').select('id, title, updated_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(6),
-    supabaseAdmin.from('study_records').select('kind, title, payload, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(80)
+    supabaseAdmin.from('study_records').select('kind, title, payload, created_at').eq('user_id', userId).not('kind', 'in', '("credit","message")').order('created_at', { ascending: false }).limit(80)
   ]);
   const rows = records.data || [];
   const quizzes = rows.filter((row) => row.kind === 'quiz' && row.payload && row.payload.total);
@@ -826,7 +924,7 @@ app.get('/api/home', async (req, res) => {
 });
 
 app.delete('/api/chats/:id', async (req, res) => {
-  if (!req.session.user) { try { await ensureGuest(req, res); } catch (err) { return res.status(500).json({ error: 'Could not start a session' }); } }
+  if (!req.session.user) return res.status(401).json({ error: 'Please login' });
   const { error } = await supabaseAdmin.from('chats').delete().eq('id', req.params.id).eq('user_id', req.session.user.id);
   if (error) return res.status(500).json({ error: dbError(error) });
   res.json({ success: true });
@@ -837,6 +935,8 @@ app.post('/api/chat/stream', async (req, res) => {
   if (!user) return;
   const message = String(req.body.message || '').trim();
   if (!message) return res.status(400).json({ error: 'Message required' });
+  const earlier = await previousTurns(user.id, req.body.chatId || '');
+  if (earlier.missing) return res.status(404).json({ error: 'Chat not found' });
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
@@ -844,25 +944,19 @@ app.post('/api/chat/stream', async (req, res) => {
   try {
     const brainOnly = req.body.knowledge === 'brain';
     const brain = req.body.knowledge === 'off' ? { text: '', warning: '' } : await brainContext(user.id, message);
-    let previous = [];
-    if (req.body.chatId) {
-      const { data } = await supabaseAdmin.from('messages').select('role, content').eq('chat_id', req.body.chatId).order('created_at');
-      previous = (data || []).slice(-12).map((row) => ({ role: row.role, content: row.content }));
-    }
     const guide = String(req.body.guide || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     const system = [
       persona(),
       tutorRules(req.body),
       guide,
-      brain.text ? 'Student Brain. Name the file you use:\n\n' + brain.text : 'No study files uploaded yet.',
-      brainOnly ? 'Brain only: if the files do not contain the answer, say so. Do not invent it.' : 'Prefer the Brain. You may use standard school knowledge when the files are silent, and say when you do.',
+      brainRule(brain, brainOnly),
       await webBlock(req.body, message)
     ].filter(Boolean).join('\n\n');
     const stream = anthropic.messages.stream({
       model: modelOf(req.body.model),
       max_tokens: bodyTokens(req.body.length),
       system,
-      messages: [...previous, { role: 'user', content: message }]
+      messages: [...earlier.previous, { role: 'user', content: message }]
     });
     req.on('close', () => { try { stream.abort(); } catch (err) { /* client stopped */ } });
     stream.on('text', (text) => send({ text }));
@@ -877,6 +971,11 @@ app.post('/api/chat/stream', async (req, res) => {
     send({ error: publicError(err, 'Sarah stopped.') });
     res.end();
   }
+});
+
+app.get('/favicon.ico', (req, res) => {
+  res.type('image/svg+xml');
+  res.send('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111"/><circle cx="16" cy="16" r="6" fill="#fff"/></svg>');
 });
 
 app.get('/', (req, res) => res.redirect('/chat'));

@@ -143,7 +143,7 @@ body.menu-open .ham-lines i:nth-child(3) { top: 6px; transform: rotate(-45deg); 
 #chat.panel.on { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 
 /* ---------- Hero ---------- */
-.hero { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 2vh 24px 8px; overflow: hidden; }
+.hero { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; padding: 1vh 24px 8px; overflow: hidden; }
 .hero.hide { display: none; }
 .kicker { margin: 0 auto; max-width: 300px; font-size: 13px; font-weight: 500; color: var(--muted); line-height: 1.5; animation: rise .8s var(--ease) both; }
 .hero h2 {
@@ -156,7 +156,7 @@ body.menu-open .ham-lines i:nth-child(3) { top: 6px; transform: rotate(-45deg); 
 body.night .hero h2 { background: linear-gradient(180deg, #fff 35%, #8f8f8f 100%); -webkit-background-clip: text; background-clip: text; }
 
 /* ---------- 3D glass orb ---------- */
-.orb-stage { position: relative; margin: clamp(18px, 4vh, 40px) auto 0; width: clamp(170px, 50vw, 290px); aspect-ratio: 1; perspective: 900px; animation: rise 1s .12s var(--ease) both; cursor: grab; flex: 0 1 auto; max-height: 38vh; }
+.orb-stage { position: relative; margin: 12px auto 0; width: clamp(140px, 34vw, 220px); aspect-ratio: 1; perspective: 900px; animation: rise 1s .12s var(--ease) both; cursor: grab; flex: 0 1 auto; max-height: 26vh; }
 .orb {
   --rx: 0deg; --ry: 0deg; --gx: 35%; --gy: 28%;
   position: absolute; inset: 0; border-radius: 50%; overflow: hidden; clip-path: circle(50% at 50% 50%); isolation: isolate;
@@ -188,7 +188,7 @@ body.busy .orb { box-shadow: 0 40px 90px -20px rgba(0,0,0,.7), 0 0 60px -10px rg
 @keyframes twinkle { 0%, 100% { opacity: .9; transform: scale(1); } 50% { opacity: .4; transform: scale(.6); } }
 @keyframes poke { 0% { scale: 1; } 30% { scale: .92 1.06; } 60% { scale: 1.05 .96; } 100% { scale: 1; } }
 
-.suggest { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: clamp(20px, 4vh, 40px); animation: rise .9s .2s var(--ease) both; }
+.suggest { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; position: relative; z-index: 2; animation: rise .9s .2s var(--ease) both; }
 .chip {
   height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600; color: var(--ink-2); position: relative; overflow: hidden;
   background: var(--glass); border: 1px solid var(--stroke); box-shadow: var(--shadow-sm);
@@ -211,7 +211,13 @@ body.busy .orb { box-shadow: 0 40px 90px -20px rgba(0,0,0,.7), 0 0 60px -10px rg
   animation: bubbleIn .5s var(--spring) both;
 }
 .bubble.user { align-self: flex-end; border-bottom-right-radius: 8px; color: var(--ink); background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.85)); }
-.bubble.assistant { align-self: flex-start; margin-right: 48px; border-top-left-radius: 8px; }
+.bubble.assistant { align-self: flex-start; margin-right: 48px; border-top-left-radius: 8px; white-space: normal; }
+.bubble.assistant pre { margin: 8px 0; padding: 10px 12px; overflow: auto; border-radius: 12px; background: rgba(0,0,0,.06); }
+.bubble.assistant code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+.bubble.assistant table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+.bubble.assistant td { border: 1px solid var(--hair); padding: 4px 6px; text-align: left; }
+.bubble.assistant h3 { margin: 8px 0 4px; font-size: 15px; }
+.bubble.assistant ul { margin: 6px 0 6px 18px; }
 .bubble.assistant::after {
   content: ""; position: absolute; right: -44px; top: 0; width: 34px; height: 34px; border-radius: 50%;
   background: radial-gradient(circle at 32% 28%, #fff 0 12%, transparent 30%), radial-gradient(circle at 70% 75%, #c4c4c4, transparent 55%), radial-gradient(circle at 30% 70%, #c0c0c0, transparent 60%), #bdbdbd;
@@ -511,7 +517,7 @@ body.night .switch input:checked + i::before { background: linear-gradient(180de
 }
 @media (min-width: 1200px) {
   :root { --col: 880px; }
-  .orb-stage { width: 300px; }
+  .orb-stage { width: 240px; max-height: 240px; }
 }
 @media (max-width: 380px) {
   .top { padding-left: 12px; padding-right: 12px; }
